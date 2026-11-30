@@ -496,6 +496,9 @@
                   activeTab.set("network");
                 };
               }
+              // The sender's AI match is stored from their perspective. Load
+              // incoming matches when its connection request reaches us.
+              void refreshFromDb({ silent: true });
             } else if (newRecord.sender_user_id === userId) {
               // Fetch all connections for inserts we initiated so we get the profile join cleanly
               fetchAllConnections();
@@ -514,6 +517,10 @@
               }
               return conns;
             });
+
+            if (oldRecord.status === "pending" && newRecord.status === "accepted") {
+              void refreshFromDb({ silent: true });
+            }
 
             if (
               newRecord.sender_user_id === userId &&
@@ -2205,7 +2212,7 @@
   }
 
   let refreshingFromDb = false;
-  async function refreshFromDb() {
+  async function refreshFromDb({ silent = false } = {}) {
     refreshingFromDb = true;
     try {
       const [matchesRes] = await Promise.all([
@@ -2217,9 +2224,9 @@
       if (!matchesRes.ok) throw new Error("Failed to refresh matches from DB");
       const { matches: dbMatches } = await matchesRes.json();
       matchesStore.set(dbMatches || []);
-      toast.success("Matches refreshed");
+      if (!silent) toast.success("Matches refreshed");
     } catch (error) {
-      toast.error("Could not refresh matches");
+      if (!silent) toast.error("Could not refresh matches");
     } finally {
       refreshingFromDb = false;
     }
@@ -4978,7 +4985,7 @@
                                   <span
                                     class="shrink-0 rounded-full border border-amber-400/25 bg-amber-400/8 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-amber-300"
                                   >
-                                    {match.matchPercentage ?? "—"}% Match
+                                    {match.isIncoming ? "Incoming Match" : `${match.matchPercentage ?? "—"}% Match`}
                                   </span>
                                 </div>
 

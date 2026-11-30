@@ -49,8 +49,11 @@ export async function rankNetworkMatches(supabase, eventId, user) {
   ]);
   if (profiles.error || registrations.error || event.error) throw error(500, 'Could not load event attendees');
   const joined = new Set((registrations.data ?? []).map(row => row.user_id));
+  // Event hosts may not have an event_participants row, but their event
+  // networking profile should still be discoverable by attendees.
+  if (event.data?.created_by) joined.add(event.data.created_by);
   const participants = (profiles.data ?? []).filter(p =>
-    joined.has(p.user_id) && p.user_id !== event.data?.created_by && hasNetworkingProfile(p)
+    joined.has(p.user_id) && hasNetworkingProfile(p)
   );
 
   // A recommendation is primarily one-way: what the viewer is looking for
@@ -83,13 +86,39 @@ export async function rankNetworkMatches(supabase, eventId, user) {
 }
 
 export async function loadSavedNetworkMatches(db, eventId, user) {
-  const { data, error: readError } = await db.from('matches').select('matched_user_id, match_details')
-    .eq('event_id', eventId).eq('user_id', user.id);
-  if (readError) throw error(500, readError.message);
-  if (!data?.length) return [];
-  const saved = new Map(data.map(row => [row.matched_user_id, row.match_details]));
+  const [outgoingRes, incomingRes] = await Promise.all([
+    db.from('matches').select('matched_user_id, match_details')
+      .eq('event_id', eventId).eq('user_id', user.id),
+    db.from('matches').select('user_id, match_details')
+      .eq('event_id', eventId).eq('matched_user_id', user.id)
+  ]);
+  if (outgoingRes.error) throw error(500, outgoingRes.error.message);
+  if (incomingRes.error) throw error(500, incomingRes.error.message);
+  const outgoing = outgoingRes.data ?? [];
+  const incoming = incomingRes.data ?? [];
+  if (!outgoing.length && !incoming.length) return [];
+
+  const saved = new Map(outgoing.map(row => [row.matched_user_id, row.match_details]));
   const { scored } = await rankNetworkMatches(db, eventId, user);
-  return scored.filter(match => saved.has(match.user_id)).map(match => ({
+  const rankedMatches = scored.filter(match => saved.has(match.user_id)).map(match => ({
     ...match, explanation: saved.get(match.user_id)?.summary, tags: []
   }));
+  const rankedUserIds = new Set(rankedMatches.map(match => match.user_id));
+  const incomingMatches = incoming
+    .filter(row => row.user_id && !rankedUserIds.has(row.user_id))
+    .map(row => {
+      const requester = row.match_details?.requester_profile ?? {};
+      return {
+        user_id: row.user_id,
+        name: requester.display_name || 'Attendee',
+        role: requester.what_i_do || 'Participant',
+        about: requester.about_me || '',
+        matchPercentage: null,
+        explanation: 'This person identified you as a potential match based on your networking profile.',
+        isIncoming: true,
+        tags: []
+      };
+    });
+
+  return [...rankedMatches, ...incomingMatches];
 }

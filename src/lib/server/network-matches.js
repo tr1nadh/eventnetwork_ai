@@ -1,6 +1,7 @@
 import { selectNetworkProfiles } from './network-profile-query.js';
 import { error } from '@sveltejs/kit';
 import { hasNetworkingProfile } from '../network-profile.js';
+import { readAccountNames } from './account-name.js';
 
 function cosineSimilarity(a, b) {
   if (typeof a === 'string') a = JSON.parse(a);
@@ -85,7 +86,7 @@ export async function rankNetworkMatches(supabase, eventId, user) {
   return { currentProfile, scored };
 }
 
-export async function loadSavedNetworkMatches(db, eventId, user) {
+export async function loadSavedNetworkMatches(db, eventId, user, accountDb = db) {
   const [outgoingRes, incomingRes] = await Promise.all([
     db.from('matches').select('matched_user_id, match_details')
       .eq('event_id', eventId).eq('user_id', user.id),
@@ -99,7 +100,7 @@ export async function loadSavedNetworkMatches(db, eventId, user) {
   if (!outgoing.length && !incoming.length) return [];
 
   const saved = new Map(outgoing.map(row => [row.matched_user_id, row.match_details]));
-  const { scored } = await rankNetworkMatches(db, eventId, user);
+  const { scored } = outgoing.length ? await rankNetworkMatches(db, eventId, user) : { scored: [] };
   const rankedMatches = scored.filter(match => saved.has(match.user_id)).map(match => ({
     ...match, explanation: saved.get(match.user_id)?.summary, tags: []
   }));
@@ -120,5 +121,7 @@ export async function loadSavedNetworkMatches(db, eventId, user) {
       };
     });
 
-  return [...rankedMatches, ...incomingMatches];
+  const matches = [...rankedMatches, ...incomingMatches];
+  const names = await readAccountNames(accountDb, matches.map(match => match.user_id));
+  return matches.map(match => ({ ...match, name: names.get(match.user_id) ?? match.name }));
 }

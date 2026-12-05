@@ -10,9 +10,11 @@
   import { Input } from '$lib/components/ui/input/index.js';
   import { toast } from '$lib/components/ui/sonner/index.js';
   import { createSupabaseBrowserClient } from '$lib/supabase/client';
+  import { getUserStore } from '$lib/stores/userStore';
 
   export let data;
 
+  const userStore = getUserStore();
   const emptyCard = { id: null, what_i_do: '', about_me: '' };
   let card = { ...emptyCard };
   let draft = { ...card };
@@ -27,7 +29,7 @@
   let generatingQr = false;
   let nativeQrInput;
   let scanningQr = false;
-  $: settingsName = data.user?.user_metadata?.full_name ?? data.user?.user_metadata?.name ?? data.user?.user_metadata?.display_name ?? data.user?.email?.split('@')[0] ?? 'Account';
+  $: settingsName = $userStore?.name ?? data.user?.user_metadata?.full_name ?? data.user?.user_metadata?.name ?? data.user?.user_metadata?.display_name ?? data.user?.email?.split('@')[0] ?? 'Account';
   let liveScannerOpen = false;
   let liveScannerStarting = false;
   let liveScannerError = '';

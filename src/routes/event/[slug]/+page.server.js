@@ -89,7 +89,7 @@ export const load = async ({ params, locals }) => {
       } catch (e) {}
 
       const metadata = locals.user.user_metadata ?? {};
-      const accountName = metadata.full_name ?? metadata.name ?? metadata.display_name ?? locals.user.email?.split('@')[0] ?? profileData.display_name;
+      const accountName = profileData.display_name ?? metadata.full_name ?? metadata.name ?? metadata.display_name ?? locals.user.email?.split('@')[0];
       networkProfile = {
         whoTheyAre: accountName,
         whatTheyDo: profileData.what_i_do,

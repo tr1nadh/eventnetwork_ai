@@ -1,8 +1,10 @@
 import { rankNetworkMatches } from '../../../lib/server/network-matches.js';
+import { readAccountNames } from '../../../lib/server/account-name.js';
 import { json, error } from '@sveltejs/kit';
 import { createChatCompletion } from '$lib/llm/fireworks';
 import { FIREWORKS_MODEL } from '$env/static/private';
 import { checkAiQuota, refundAiCredit } from '$lib/server/ai-credits';
+import { createSupabaseAdminClient } from '$lib/supabase/admin';
 
 function shorten(value, limit) {
   const text = String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -32,6 +34,9 @@ export async function GET({ url, locals }) {
   if (scored.length === 0) {
     return json({ recommendations: [] });
   }
+
+  const names = await readAccountNames(createSupabaseAdminClient(), [user.id, ...scored.map(match => match.user_id)]);
+  for (const match of scored) match.name = names.get(match.user_id) ?? match.name;
 
   const quota = await checkAiQuota(user.id);
   if (!quota.allowed) {
@@ -92,7 +97,7 @@ export async function GET({ url, locals }) {
               score: match.matchPercentage,
               summary: match.explanation,
               requester_profile: {
-                display_name: currentProfile.display_name,
+                display_name: names.get(user.id) ?? currentProfile.display_name,
                 what_i_do: currentProfile.what_i_do,
                 about_me: currentProfile.about_me
               },

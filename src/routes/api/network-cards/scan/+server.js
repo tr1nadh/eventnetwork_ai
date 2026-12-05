@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { createSupabaseAdminClient } from '$lib/supabase/admin';
 import { verifyNetworkCardQrToken } from '$lib/server/network-card-qr';
+import { readAccountNames } from '$lib/server/account-name';
 
 export async function POST({ request, locals }) {
   const { token } = await request.json().catch(() => ({}));
@@ -21,14 +22,18 @@ export async function POST({ request, locals }) {
   if (user.id === scannedCard.user_id) return json({ error: 'You cannot scan your own Network Card.' }, { status: 400 });
 
   const pairFilter = `and(sender_user_id.eq.${user.id},receiver_user_id.eq.${scannedCard.user_id}),and(sender_user_id.eq.${scannedCard.user_id},receiver_user_id.eq.${user.id})`;
-  const { data: existing, error: existingError } = await admin
-    .from('connections')
-    .select('id, status, met_at')
-    .eq('connection_type', 'network_card')
-    .or(pairFilter)
-    .maybeSingle();
+  const [connections, names] = await Promise.all([
+    admin.from('connections')
+      .select('id, status, met_at')
+      .eq('connection_type', 'network_card')
+      .or(pairFilter)
+      .maybeSingle(),
+    readAccountNames(admin, [scannedCard.user_id]).catch(() => null)
+  ]);
+  const { data: existing, error: existingError } = connections;
+  const name = names?.get(scannedCard.user_id) ?? scannedCard.display_name;
   if (existingError) return json({ error: existingError.message }, { status: 500 });
-  if (existing) return json({ connection: existing, already_connected: true, name: scannedCard.display_name });
+  if (existing) return json({ connection: existing, already_connected: true, name });
 
   const now = new Date().toISOString();
   const { data: connection, error: insertError } = await admin
@@ -46,9 +51,9 @@ export async function POST({ request, locals }) {
     .single();
 
   if (insertError) {
-    if (insertError.code === '23505') return json({ already_connected: true, name: scannedCard.display_name });
+    if (insertError.code === '23505') return json({ already_connected: true, name });
     return json({ error: insertError.message }, { status: 500 });
   }
 
-  return json({ connection, already_connected: false, name: scannedCard.display_name }, { status: 201 });
+  return json({ connection, already_connected: false, name }, { status: 201 });
 }

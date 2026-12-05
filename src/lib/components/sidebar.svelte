@@ -21,6 +21,7 @@
   import AICredits from "$lib/components/AICredits.svelte";
   import { aiCreditsStore } from "$lib/stores/ai-credits";
   import { sidebarCollapsed } from "$lib/stores/sidebar";
+  import { getUserStore } from "$lib/stores/userStore";
   import { onMount } from "svelte";
 
   export let user = null;
@@ -29,15 +30,17 @@
   export let onSignIn = undefined;
   export let onSignOut = undefined;
 
+  const userStore = getUserStore();
   $: avatar =
-    user?.user_metadata?.avatar_url ?? user?.user_metadata?.picture ?? "";
+    $userStore ? ($userStore.avatar_url ?? "") :
+      (user?.user_metadata?.avatar_url ?? user?.user_metadata?.picture ?? "");
   $: name =
+    $userStore?.name ??
     user?.user_metadata?.full_name ??
     user?.user_metadata?.name ??
     user?.user_metadata?.display_name ??
     user?.email?.split("@")[0] ??
     "Account";
-  $: firstName = name.split(" ")[0];
   $: initials = name.slice(0, 1).toUpperCase();
 
   $: collapsed = $sidebarCollapsed;
@@ -224,10 +227,10 @@
         {#if !collapsed}
           <div class="user-info">
             <div class="user-name-row">
-              <p class="user-name">{firstName}</p>
+              <p class="user-name">{name}</p>
               <button class="settings-button" onclick={() => goto('/settings')} aria-label="Settings" title="Settings"><Settings size={15} /></button>
             </div>
-            <p class="user-email">{user.email}</p>
+            <p class="user-email">{$userStore?.email ?? user.email}</p>
           </div>
         {/if}
       </div>
@@ -310,7 +313,7 @@
           </Avatar.Root>
           <div class="min-w-0">
             <p class="truncate text-sm font-semibold text-foreground">{name}</p>
-            <p class="truncate text-xs text-muted-foreground">{user?.email ?? ""}</p>
+            <p class="truncate text-xs text-muted-foreground">{$userStore?.email ?? user?.email ?? ""}</p>
           </div>
         </div>
         <div class="my-2"><AICredits loadStatus={false} /></div>
@@ -626,9 +629,7 @@
     font-size: 0.8rem;
     font-weight: 600;
     color: #f1f5f9;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
   .user-email {
     font-size: 0.65rem;

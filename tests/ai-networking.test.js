@@ -44,6 +44,13 @@ after(async () => { await vite?.close(); delete globalThis.matchTest; });
 async function runMatches(rows, explanations) {
   calls.length = charges = refunds = 0;
   providerResult = JSON.stringify({ explanations });
+  globalThis.matchTest.admin = { from(table) {
+    assert.equal(table, 'users');
+    return {
+      select() { return this; },
+      in: () => ({ data: [{ id: 'viewer', name: 'Renamed viewer' }, { id: '0', name: 'Renamed attendee' }] })
+    };
+  } };
   const saved = [];
   const db = {
     select() { return this; }, eq() { return this; }, neq() { return this; },
@@ -69,6 +76,8 @@ test('five ranked matches share one model call and retain their own explanations
   assert.equal(refunds, 0);
   assert.equal(creditUsed, "1");
   assert.equal(saved.length, 5);
+  assert.equal(matches[0].name, 'Renamed attendee');
+  assert.equal(saved[0].match_details.requester_profile.display_name, 'Renamed viewer');
   assert.deepEqual(matches.map(m => m.explanation), Object.values(explanations));
 });
 

@@ -13,6 +13,7 @@
   import * as Separator from "$lib/components/ui/separator/index.js";
   import AICredits from "$lib/components/AICredits.svelte";
   import { aiCreditsStore } from "$lib/stores/ai-credits";
+  import { getUserStore } from "$lib/stores/userStore";
   import { onMount } from "svelte";
 
   export let user = null;
@@ -21,9 +22,11 @@
   export let onSignIn = undefined;
   export let onSignOut = undefined;
 
+  const userStore = getUserStore();
   $: avatar =
     user?.user_metadata?.avatar_url ?? user?.user_metadata?.picture ?? "";
   $: name =
+    $userStore?.name ??
     user?.user_metadata?.full_name ??
     user?.user_metadata?.name ??
     user?.email ??

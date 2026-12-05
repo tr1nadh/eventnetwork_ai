@@ -1,4 +1,5 @@
 import { loadSavedNetworkMatches } from '$lib/server/network-matches';
+import { createSupabaseAdminClient } from '$lib/supabase/admin';
 import { json, error } from '@sveltejs/kit';
 
 export async function GET({ url, locals }) {
@@ -13,6 +14,6 @@ export async function GET({ url, locals }) {
     throw error(401, 'Unauthenticated');
   }
 
-  const matches = await loadSavedNetworkMatches(supabase, eventId, user);
+  const matches = await loadSavedNetworkMatches(supabase, eventId, user, createSupabaseAdminClient());
   return json({ matches });
 }

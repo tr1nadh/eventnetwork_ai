@@ -1,5 +1,5 @@
 <script>
-  import { goto, invalidateAll } from '$app/navigation';
+  import { goto, invalidate } from '$app/navigation';
   import { LoaderCircle, Save } from '@lucide/svelte';
   import PageShell from '$lib/components/page-shell.svelte';
   import Sidebar from '$lib/components/sidebar.svelte';
@@ -7,9 +7,12 @@
   import { Input } from '$lib/components/ui/input/index.js';
   import { toast } from '$lib/components/ui/sonner/index.js';
   import { createSupabaseBrowserClient } from '$lib/supabase/client';
+  import { getUserStore, userProfileDependency } from '$lib/stores/userStore';
 
   export let data;
-  let name = data.name;
+  const userStore = getUserStore();
+  let name = '';
+  $: name = $userStore?.name ?? '';
   let saving = false;
   let signingOut = false;
 
@@ -18,12 +21,14 @@
     try {
       const res = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
       const body = await res.json().catch(() => ({}));
+      if (res.ok || res.status >= 500) await invalidate(userProfileDependency);
       if (!res.ok) throw new Error(body.error || 'Could not update settings.');
-      // Refresh the browser session metadata so the sidebar and profile views
-      // immediately use the same canonical name.
-      await createSupabaseBrowserClient().auth.updateUser({ data: { full_name: body.name, name: body.name, display_name: body.name } });
-      toast.success('Name updated everywhere.');
-      await invalidateAll();
+      if (typeof BroadcastChannel === 'function') {
+        const updates = new BroadcastChannel(userProfileDependency);
+        updates.postMessage('updated');
+        updates.close();
+      }
+      toast.success('Name updated.');
     } catch (error) { toast.error(error.message || 'Could not update settings.'); }
     finally { saving = false; }
   }

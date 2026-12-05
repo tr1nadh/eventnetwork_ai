@@ -22,7 +22,8 @@ export async function POST({ request, locals }) {
     if (authUpdateError) throw new Error(`Could not update account name: ${authUpdateError.message}`);
 
     const now = new Date().toISOString();
-    const { error: userError } = await admin.from('users').update({ name, updated_at: now }).eq('id', user.id);
+    const { error: userError } = await admin.from('users').update({ name, updated_at: now })
+      .eq('id', user.id).select('id').single();
     if (userError) throw new Error(`Could not update user profile: ${userError.message}`);
 
     const { error: cardError } = await admin.from('network_cards').update({ display_name: name, updated_at: now }).eq('user_id', user.id);

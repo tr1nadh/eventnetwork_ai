@@ -1,25 +1,20 @@
 import { loadNetworkCards } from '$lib/server/load-network-cards';
 import { json } from '@sveltejs/kit';
 import { createSupabaseAdminClient } from '$lib/supabase/admin';
+import { fallbackAccountName, readAccountNames } from '$lib/server/account-name';
 
 function clean(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function userName(user) {
-  const metadata = user.user_metadata ?? {};
-  return clean(metadata.full_name ?? metadata.name ?? metadata.display_name ?? user.email?.split('@')[0]);
-}
-
-function cardPayload(body, user) {
-  const display_name = userName(user);
+function cardPayload(body) {
   const what_i_do = clean(body?.what_i_do);
   const about_me = clean(body?.about_me);
-  if (!display_name || !what_i_do || !about_me) return null;
+  if (!what_i_do || !about_me) return null;
   // Network Cards are reusable identity cards, so they do not ask for an
   // event-specific networking intent. Keep this empty value for older
   // schemas where `network_cards.looking_for` is still NOT NULL.
-  return { title: 'My network card', display_name, what_i_do, about_me, looking_for: '' };
+  return { title: 'My network card', what_i_do, about_me, looking_for: '' };
 }
 
 export async function GET({ locals }) {
@@ -37,8 +32,8 @@ export async function GET({ locals }) {
 export async function POST({ request, locals }) {
   const user = locals.user;
   if (!user) return json({ error: 'Unauthenticated.' }, { status: 401 });
-  const payload = cardPayload(await request.json().catch(() => null), user);
-  if (!payload) return json({ error: 'Name, what you do, and about you are required.' }, { status: 400 });
+  const payload = cardPayload(await request.json().catch(() => null));
+  if (!payload) return json({ error: 'What you do and about you are required.' }, { status: 400 });
   const admin = createSupabaseAdminClient();
   const { data: existing, error: existingError } = await admin
     .from('network_cards')
@@ -48,9 +43,13 @@ export async function POST({ request, locals }) {
     .maybeSingle();
   if (existingError) return json({ error: existingError.message }, { status: 500 });
   if (existing) return json({ error: 'You already have a network card. Edit it instead.' }, { status: 409 });
+  const names = await readAccountNames(admin, [user.id]).catch(() => null);
+  if (!names) return json({ error: 'Could not load your account name.' }, { status: 500 });
+  const displayName = clean(names.get(user.id) ?? fallbackAccountName(user));
+  if (!displayName) return json({ error: 'Set your name in Settings first.' }, { status: 400 });
   const { data, error: insertError } = await admin
     .from('network_cards')
-    .insert({ ...payload, user_id: user.id })
+    .insert({ ...payload, user_id: user.id, display_name: displayName })
     .select('id, title, display_name, what_i_do, about_me, is_archived, created_at, updated_at')
     .single();
   if (insertError) return json({ error: insertError.message }, { status: 500 });

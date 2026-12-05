@@ -2,6 +2,8 @@ import { json } from '@sveltejs/kit';
 import { generateEmbeddings } from '$lib/embeddings';
 import { networkingIntent } from '$lib/network-profile';
 import { checkAiQuota, refundAiCredit } from '$lib/server/ai-credits';
+import { createSupabaseAdminClient } from '$lib/supabase/admin';
+import { fallbackAccountName, readAccountNames } from '$lib/server/account-name';
 
 // ------------------------------------------------------------
 // GET – retrieve the current user's networking profile for an event
@@ -44,8 +46,9 @@ export async function GET({ url, locals }) {
     // Keep as is if not valid JSON
   }
 
-  const metadata = user.user_metadata ?? {};
-  const accountName = metadata.full_name ?? metadata.name ?? metadata.display_name ?? user.email?.split('@')[0] ?? profile.display_name;
+  const names = await readAccountNames(createSupabaseAdminClient(), [user.id]).catch(() => null);
+  if (!names) return json({ error: 'Could not load your account name.' }, { status: 500 });
+  const accountName = names.get(user.id) ?? profile.display_name ?? fallbackAccountName(user);
 
   return json({
     profile: {
@@ -79,8 +82,9 @@ export async function POST({ request, locals }) {
     return json({ error: 'All networking profile answers are required.' }, { status: 400 });
   }
 
-  const metadata = user.user_metadata ?? {};
-  const whoTheyAre = metadata.full_name ?? metadata.name ?? metadata.display_name ?? user.email?.split('@')[0] ?? 'User';
+  const names = await readAccountNames(createSupabaseAdminClient(), [user.id]).catch(() => null);
+  if (!names) return json({ error: 'Could not load your account name.' }, { status: 500 });
+  const whoTheyAre = names.get(user.id) ?? fallbackAccountName(user) ?? 'User';
   const quota = await checkAiQuota(user.id);
   if (!quota.allowed) return json(quota.errorData, { status: 429 });
 

@@ -21,7 +21,9 @@ export async function syncUserRecord(user) {
     updated_at: now
   };
 
-  const { error } = await admin.from('users').upsert(payload, { onConflict: 'id' });
+  const { error } = await admin
+    .from('users')
+    .upsert(payload, { onConflict: 'id', ignoreDuplicates: true });
 
   if (error) {
     throw error;

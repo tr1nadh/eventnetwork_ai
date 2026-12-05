@@ -1,6 +1,7 @@
 <script>
   import NetworkAttendeeDirectory from "$lib/components/network-attendee-directory.svelte";
   import EventOverviewSchedule from "$lib/components/event-overview-schedule.svelte";
+  import { getUserStore } from "$lib/stores/userStore";
   import EventContentPlaceholder from "$lib/components/event-content-placeholder.svelte";
   import OnlineEventJoin from "$lib/components/online-event-join.svelte";
   import EventDateTime from "$lib/components/event-date-time.svelte";
@@ -2274,8 +2275,9 @@
     }
   }
 
+  const userStore = getUserStore();
   let networkingProfile = {
-    whoTheyAre: data.user?.user_metadata?.full_name ?? data.user?.user_metadata?.name ?? data.user?.user_metadata?.display_name ?? data.user?.email?.split("@")[0] ?? "",
+    whoTheyAre: "",
     whatTheyDo: "",
     whoTheyWant: "",
     expectations: "",
@@ -2284,7 +2286,9 @@
   if (data.networkProfile) {
     networkingProfile = { ...networkingProfile, ...data.networkProfile };
   }
-  networkingProfile.whoTheyAre = data.user?.user_metadata?.full_name ?? data.user?.user_metadata?.name ?? data.user?.user_metadata?.display_name ?? data.user?.email?.split("@")[0] ?? networkingProfile.whoTheyAre;
+  $: networkingProfile.whoTheyAre = $userStore?.name ?? data.networkProfile?.whoTheyAre ??
+    data.user?.user_metadata?.full_name ?? data.user?.user_metadata?.name ??
+    data.user?.user_metadata?.display_name ?? data.user?.email?.split("@")[0] ?? "";
 
   function formatMatchExplanation(explanation) {
     const fallback =

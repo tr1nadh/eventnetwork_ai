@@ -16,6 +16,8 @@ let loadEventsPage;
 let loadDiscover;
 let loadConnectionsPage;
 let loadNetworkCardPage;
+let loadLayout;
+let loadSavedMatches;
 let handle;
 let authClient;
 let saveProfile;
@@ -59,6 +61,8 @@ before(async () => {
   loadDiscover = (await vite.ssrLoadModule('/src/routes/discover/+page.server.js')).load;
   loadConnectionsPage = (await vite.ssrLoadModule('/src/routes/connections/+page.server.js')).load;
   loadNetworkCardPage = (await vite.ssrLoadModule('/src/routes/network-card/+page.server.js')).load;
+  loadLayout = (await vite.ssrLoadModule('/src/routes/+layout.server.js')).load;
+  loadSavedMatches = (await vite.ssrLoadModule('/src/lib/server/network-matches.js')).loadSavedNetworkMatches;
   handle = (await vite.ssrLoadModule('/src/hooks.server.js')).handle;
   saveProfile = (await vite.ssrLoadModule('/src/routes/api/network_profiles/+server.js')).POST;
 });
@@ -70,6 +74,63 @@ after(async () => {
 
 const user = { id: 'organizer' };
 const demoSlug = 'hacknight-delhi-2026';
+
+test('the expanded desktop sidebar shows the same full account name as the mobile menu', () => {
+  const sidebar = readFileSync(new URL('../src/lib/components/sidebar.svelte', import.meta.url), 'utf8');
+  const desktopName = sidebar.match(/<p class="user-name"[^>]*>\{(\w+)\}<\/p>/)?.[1];
+  const mobileName = sidebar.match(/<p class="truncate text-sm font-semibold text-foreground">\{(\w+)\}<\/p>/)?.[1];
+  assert.ok(mobileName, 'The mobile menu should display an account name');
+  assert.equal(desktopName, mobileName);
+});
+
+test('saved incoming matches display the current account name instead of the saved snapshot', async () => {
+  const db = { from(table) {
+    return {
+      select() { return this; },
+      eq(field) {
+        if (table === 'matches' && field === 'user_id') return { data: [] };
+        if (table === 'matches' && field === 'matched_user_id') {
+          return { data: [{ user_id: 'sender', match_details: { requester_profile: {
+            display_name: 'Previous name', what_i_do: 'Design'
+          } } }] };
+        }
+        return this;
+      },
+      maybeSingle() { return { data: null }; },
+      in(field, ids) {
+        assert.deepEqual([table, field, ids], ['users', 'id', ['sender']]);
+        return { data: [{ id: 'sender', name: 'Current name' }] };
+      }
+    };
+  } };
+  const [match] = await loadSavedMatches(db, 'event', user);
+  assert.equal(match.name, 'Current name');
+  assert.equal(match.role, 'Design');
+});
+
+test('the app layout reads the current database profile on every load and clears it for guests', async () => {
+  let record = { id: user.id, name: 'Database name', email: 'organizer@example.test', avatar_url: null };
+  let reads = 0;
+  const dependencies = [];
+  admin = { from(table) {
+    assert.equal(table, 'users');
+    return {
+      select() { return this; },
+      eq(field, value) { assert.deepEqual([field, value], ['id', user.id]); return this; },
+      maybeSingle() { reads++; return { data: record }; }
+    };
+  } };
+  const load = authUser => loadLayout({
+    locals: { user: authUser },
+    depends: key => dependencies.push(key)
+  });
+  assert.equal((await load(user)).dbUser.name, 'Database name');
+  record = { ...record, name: 'Updated in database' };
+  assert.equal((await load(user)).dbUser.name, 'Updated in database');
+  assert.equal((await load(null)).dbUser, null);
+  assert.equal(reads, 2);
+  assert.deepEqual(dependencies, ['app:user-profile', 'app:user-profile', 'app:user-profile']);
+});
 
 test('the request hook uses verified claims for event listings and live auth for API writes', async () => {
   const userMetadata = { full_name: 'Event Organizer' };
@@ -315,6 +376,7 @@ test('one remaining credit pays for both profile embeddings and the saved profil
   const response = await postProfile(row => ({ data: [row] }));
   const { profile } = await response.json();
   assert.equal(response.status, 200);
+  assert.equal(profile.display_name, 'Database name');
   assert.equal(remaining, 0);
   assert.deepEqual(profile.about_user_embed, [1, 0]);
   assert.deepEqual(profile.looking_for_embed, [0, 1]);
@@ -336,6 +398,10 @@ test('a storage failure refunds the profile save credit', async () => {
 });
 
 function postProfile(write) {
+  admin = { from(table) {
+    assert.equal(table, 'users');
+    return { select() { return this; }, in: () => ({ data: [{ id: user.id, name: 'Database name' }] }) };
+  } };
   return saveProfile({
     request: jsonRequest({ event_id: 'event', profile: {
       whatTheyDo: 'Build accessible websites', whoTheyWant: 'Meet other frontend developers',

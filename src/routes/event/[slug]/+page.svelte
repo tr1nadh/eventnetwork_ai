@@ -2147,11 +2147,30 @@
     activeTab.set("analytics");
   }
 
-  // Initialize matches store with server data
-  matchesStore.set(data.suggestedMatches ?? []);
+  let loadingSavedMatches = false;
+  let matchesVersion = 0;
+  $: if (browser) receiveSavedMatches(data.suggestedMatches);
+
+  async function receiveSavedMatches(matches) {
+    const version = ++matchesVersion;
+    matchesStore.set([]);
+    loadingSavedMatches = Boolean(matches?.then);
+    try {
+      const saved = await matches;
+      if (version === matchesVersion) matchesStore.set(saved ?? []);
+    } catch {
+      // A failed stream can be retried using the Network tab's refresh action.
+    } finally {
+      if (version === matchesVersion) loadingSavedMatches = false;
+    }
+  }
+
+  onDestroy(() => { matchesVersion++; });
 
   async function fetchMatches() {
     if (refreshingMatches) return;
+    matchesVersion++;
+    loadingSavedMatches = false;
     refreshingMatches = true;
     try {
       const res = await fetch(
@@ -2213,6 +2232,8 @@
 
   let refreshingFromDb = false;
   async function refreshFromDb({ silent = false } = {}) {
+    matchesVersion++;
+    loadingSavedMatches = false;
     refreshingFromDb = true;
     try {
       const [matchesRes] = await Promise.all([
@@ -4940,7 +4961,7 @@
                           ></div>
                         {/each}
                       </div>
-                    {:else if refreshingFromDb}
+                    {:else if refreshingFromDb || loadingSavedMatches}
                       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {#each Array(3) as _}
                           <div
@@ -5728,7 +5749,7 @@
                     ></div>
                   {/each}
                 </div>
-              {:else if refreshingFromDb}
+              {:else if refreshingFromDb || loadingSavedMatches}
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {#each Array(3) as _}
                     <div

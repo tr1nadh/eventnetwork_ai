@@ -54,7 +54,8 @@ export async function listEventsFromTables(admin, args) {
   if (!discover) fields.push('event_meeting_url');
   if (args.include_venue_map) fields.push('venue_map');
   function eventQuery(joinedOnly = false) {
-    const projection = joinedOnly ? [...fields, 'event_participants!inner(user_id,status)'] : fields;
+    const projection = discover ? ['id,created_at,start_time,end_time,event_format'] : ['id,created_at'];
+    if (joinedOnly) projection.push('event_participants!inner(user_id,status)');
     let query = admin.from('events').select(projection.join(','), { count: 'exact' }).order('id');
     if (args.search_text) {
       const pattern = JSON.stringify('%' + args.search_text + '%');
@@ -71,24 +72,45 @@ export async function listEventsFromTables(admin, args) {
 
   let result;
   if (discover) {
-    const [events, memberships] = await Promise.all([
-      readRows(() => eventQuery()),
-      readRows(() => admin.from('event_participants').select('event_id', { count: 'exact' })
-        .eq('user_id', args.viewer).eq('status', 'joined').order('event_id')),
-    ]);
-    const joined = new Set(memberships.map(row => row.event_id));
-    result = discoveryPage(events.map(row => ({ ...row, joined: joined.has(row.id) })), args);
+    const events = await readRows(() => eventQuery());
+    result = discoveryPage(events, args);
   } else {
     const [hosted, joined] = await Promise.all([
       ['hosting', 'all'].includes(filter) ? readRows(() => eventQuery()) : [],
       ['joined', 'all'].includes(filter) ? readRows(() => eventQuery(true)) : [],
     ]);
-    const byId = new Map(hosted.map(row => [row.id, { ...row, joined: false }]));
-    for (const { event_participants, ...row } of joined) byId.set(row.id, { ...row, joined: true });
+    const byId = new Map([...hosted, ...joined].map(row => [row.id, row]));
     const events = [...byId.values()].sort((a, b) =>
       Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id));
     result = { events, total: events.length };
   }
   const offset = (args.page_number - 1) * args.page_size;
-  return { ...result, events: result.events.slice(offset, offset + args.page_size) };
+  const page = result.events.slice(offset, offset + args.page_size);
+  const events = [];
+  // Keep PostgREST URLs and response sizes bounded for large page sizes.
+  for (let index = 0; index < page.length; index += 100) {
+    const batch = page.slice(index, index + 100);
+    const ids = batch.map(event => event.id);
+    let cardsQuery = admin.from('events').select(fields.join(','));
+    if (discover) cardsQuery = cardsQuery.eq('is_public', true);
+    const [cards, memberships] = await Promise.all([
+      cardsQuery.in('id', ids),
+      args.list_filter !== 'hosting' ? admin.from('event_participants').select('event_id')
+        .eq('user_id', args.viewer).eq('status', 'joined').in('event_id', ids) : { data: [] },
+    ]);
+    const failure = cards.error || memberships.error;
+    if (failure) throw error(500, failure.message);
+    const byId = new Map(cards.data.map(card => [card.id, card]));
+    const joined = new Set(memberships.data.map(row => row.event_id));
+    for (const entry of batch) {
+      const card = byId.get(entry.id);
+      if (!card) continue;
+      const isJoined = joined.has(entry.id);
+      if (discover) events.push({ ...card, status: entry.status, joined: isJoined });
+      else if (isJoined || (args.list_filter !== 'joined' && card.created_by === args.viewer)) {
+        events.push({ ...card, joined: isJoined });
+      }
+    }
+  }
+  return { ...result, events };
 }

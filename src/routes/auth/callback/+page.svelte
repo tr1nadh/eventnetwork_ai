@@ -1,70 +1,24 @@
 <script>
   import { Sparkles } from "@lucide/svelte";
   import { onMount } from "svelte";
-  import { createSupabaseBrowserClient, takeOAuthReturnPath } from "$lib/supabase/client";
+  import { takeOAuthReturnPath } from "$lib/supabase/client";
 
   export let data;
 
   /** 'loading' | 'success' | 'error' */
   let phase = "loading";
-  let errorMessage = "";
-  let tick = 0; // 0-3, drives the animated trailing dots
+  const errorMessage = "The sign-in link has expired or is invalid. Please try again.";
 
-  onMount(async () => {
-    const next = takeOAuthReturnPath(data.next);
-    // Animate trailing dots on the heading
-    const tickTimer = setInterval(() => {
-      tick = (tick + 1) % 4;
-    }, 500);
-
-    // Fast-fail: if the server already knows the code exchange failed,
-    // skip the polling loop entirely.
-    if (!data.exchangeOk) {
-      clearInterval(tickTimer);
-      errorMessage =
-        "The sign-in link has expired or is invalid. Please try again.";
-      phase = "error";
-      setTimeout(() => window.location.replace("/"), 2500);
+  onMount(() => {
+    if (data.exchangeOk) {
+      phase = "success";
+      window.location.replace(takeOAuthReturnPath(data.next));
       return;
     }
-
-    try {
-      const supabase = createSupabaseBrowserClient();
-
-      // The server-side load already called exchangeCodeForSession and the
-      // session cookies are in the 200 OK response we are currently rendering.
-      // Poll the browser client until those cookies are read (max 10 s / 20 polls).
-      let session = null;
-      for (let attempt = 0; attempt < 20; attempt++) {
-        const { data: sd } = await supabase.auth.getSession();
-        if (sd.session) {
-          session = sd.session;
-          break;
-        }
-        await new Promise((r) => setTimeout(r, 500));
-      }
-
-      if (!session) {
-        throw new Error(
-          "Authentication could not be verified. Please try again.",
-        );
-      }
-
-      clearInterval(tickTimer);
-      phase = "success";
-
-      window.location.replace(next);
-    } catch (err) {
-      clearInterval(tickTimer);
-      errorMessage = err?.message ?? "An unexpected error occurred.";
-      phase = "error";
-
-      // Give the user 2.5 s to read the error, then redirect to login
-      setTimeout(() => window.location.replace("/"), 2500);
-    }
+    phase = "error";
+    const timer = setTimeout(() => window.location.replace("/"), 2500);
+    return () => clearTimeout(timer);
   });
-
-  $: trailingDots = ".".repeat(tick);
 </script>
 
 <svelte:head>
@@ -92,7 +46,7 @@
         <div class="dot"></div>
       </div>
 
-      <h1 class="heading">Authenticating{trailingDots}</h1>
+      <h1 class="heading">Authenticating…</h1>
       <p class="subtitle">Please wait while we securely sign you in.</p>
 
       <!-- Progress steps -->

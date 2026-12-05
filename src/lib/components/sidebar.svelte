@@ -131,7 +131,7 @@
   <!-- ── Logo + Toggle row ── -->
   <div class="sidebar-logo" class:collapsed>
     {#if !collapsed}
-      <a href="/" class="logo-link" title="Home">
+      <a href={user ? "/events" : "/"} class="logo-link" title="Home">
         <div class="logo-icon">
           <Sparkles size={16} />
         </div>

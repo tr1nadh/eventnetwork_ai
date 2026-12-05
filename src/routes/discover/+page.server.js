@@ -1,7 +1,7 @@
 import { listEvents } from '$lib/server/event-list';
 import { redirect } from '@sveltejs/kit';
 
-export const load = async ({ locals, url }) => {
+export const load = async ({ locals, url, cookies }) => {
   if (!locals.user) {
     throw redirect(303, '/');
   }
@@ -17,6 +17,8 @@ export const load = async ({ locals, url }) => {
 
   const params = new URLSearchParams(url.searchParams);
   params.set('filter', 'discover');
+  const timeZone = cookies.get('event-time-zone');
+  if (!params.has('tz') && timeZone) params.set('tz', timeZone);
   const result = await listEvents(locals.user, params, { includeImages: false });
 
   return {

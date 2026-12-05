@@ -12,6 +12,9 @@ let createEvent;
 let updateEvent;
 let loadEvent;
 let listEvents;
+let loadDiscover;
+let handle;
+let authClient;
 let saveProfile;
 let admin;
 let generateEmbeddings;
@@ -21,11 +24,13 @@ let refund;
 before(async () => {
   const fixtures = {
     '$lib/supabase/admin': 'export const createSupabaseAdminClient = () => globalThis.appFixtures.admin()',
+    '$lib/supabase/server': 'export const createSupabaseServerClient = () => globalThis.appFixtures.authClient()',
     '$lib/embeddings': 'export const generateEmbeddings = (...args) => globalThis.appFixtures.generateEmbeddings(...args)',
     '$lib/server/ai-credits': 'export const checkAiQuota = (...args) => globalThis.appFixtures.charge(...args); export const refundAiCredit = (...args) => globalThis.appFixtures.refund(...args)'
   };
   globalThis.appFixtures = {
     admin: () => admin,
+    authClient: () => authClient,
     generateEmbeddings: (...args) => generateEmbeddings(...args),
     charge: (...args) => charge(...args),
     refund: (...args) => refund(...args)
@@ -47,6 +52,8 @@ before(async () => {
   updateEvent = (await vite.ssrLoadModule('/src/routes/api/events/[id]/+server.js')).PUT;
   loadEvent = (await vite.ssrLoadModule('/src/routes/event/[slug]/+page.server.js')).load;
   listEvents = (await vite.ssrLoadModule('/src/lib/server/event-list.js')).listEvents;
+  loadDiscover = (await vite.ssrLoadModule('/src/routes/discover/+page.server.js')).load;
+  handle = (await vite.ssrLoadModule('/src/hooks.server.js')).handle;
   saveProfile = (await vite.ssrLoadModule('/src/routes/api/network_profiles/+server.js')).POST;
 });
 
@@ -57,6 +64,27 @@ after(async () => {
 
 const user = { id: 'organizer' };
 const demoSlug = 'hacknight-delhi-2026';
+
+test('the request hook uses verified claims for event listings and live auth for API writes', async () => {
+  const userMetadata = { full_name: 'Event Organizer' };
+  const calls = [];
+  authClient = { auth: {
+    async getClaims() {
+      calls.push('claims');
+      return { data: { claims: { sub: user.id, user_metadata: userMetadata } } };
+    },
+    async getSession() { calls.push('session'); return { data: { session: {} } }; },
+    async getUser() { calls.push('user'); return { data: { user } }; }
+  } };
+  const request = (id, method = 'GET') => handle({
+    event: { request: { method }, route: { id }, locals: {} },
+    resolve: event => event.locals.user
+  });
+  assert.deepEqual((await request('/events')).user_metadata, userMetadata);
+  assert.equal(await request('/api/events', 'POST'), user);
+  assert.equal(await request('/auth/callback'), null);
+  assert.deepEqual(calls, ['claims', 'session', 'user']);
+});
 function jsonRequest(body) {
   return new Request('https://example.test', { method: 'POST', body: JSON.stringify(body) });
 }
@@ -97,6 +125,31 @@ test('stored events take precedence over the demo so legacy organizers can recov
   assert.equal(result.isOrganizer, true);
 });
 
+test('event details can render while saved matches are still loading', async () => {
+  let finishMatches;
+  const pendingMatches = new Promise(resolve => { finishMatches = resolve; });
+  admin = { from(table) {
+    if (table === 'matches') {
+      return { select() { return this; }, eq() { return this; }, then: pendingMatches.then.bind(pendingMatches) };
+    }
+    return {
+      select() { return this; }, eq() { return this; }, order() { return this; }, data: [],
+      maybeSingle() {
+        return { data: table === 'events' ? { id: 'event', created_by: user.id } : null };
+      }
+    };
+  } };
+  const finished = loadEvent({ params: { slug: 'event' }, locals: { user } });
+  try {
+    const result = await Promise.race([finished, new Promise(resolve => setTimeout(resolve, 50))]);
+    assert.equal(result?.event.id, 'event');
+    assert.equal(typeof result.suggestedMatches.then, 'function');
+  } finally {
+    finishMatches({ data: [] });
+    await finished;
+  }
+});
+
 test('event access preserves public viewing, private hosting, and approved membership', async () => {
   const privateEvent = { id: 'event', created_by: 'host', is_public: false };
   const db = { from() {
@@ -121,11 +174,25 @@ test('Discover queries the full local day across a daylight saving change', asyn
   assert.equal(args.viewer_time_zone, 'America/New_York');
 });
 
+test('Discover applies the saved timezone on its first request and respects shared URLs', async () => {
+  const timeZones = [];
+  admin = { rpc: async (_name, args) => {
+    timeZones.push(args.viewer_time_zone);
+    return { data: { events: [], total: 0 } };
+  } };
+  const cookies = { get: key => key === 'event-time-zone' ? 'Asia/Kolkata' : undefined };
+  for (const query of ['', '?tz=America/New_York']) {
+    await loadDiscover({ locals: { user }, cookies, url: new URL('https://example.test/discover' + query) });
+  }
+  assert.deepEqual(timeZones, ['Asia/Calcutta', 'America/New_York']);
+});
+
 test('the Discover fallback puts an early-morning event on its local calendar day', async () => {
   const event = { id: 'event', start_time: '2026-11-24T19:00:00Z', end_time: '2026-11-24T20:00:00Z' };
   const db = { from(table) {
     return {
       select() { return this; }, order() { return this; }, eq() { return this; },
+      in() { return { data: table === 'events' ? [event] : [] }; },
       range() { return table === 'events' ? { data: [event], count: 1 } : { data: [], count: 0 }; }
     };
   } };
@@ -133,6 +200,36 @@ test('the Discover fallback puts an early-morning event on its local calendar da
     viewer: user.id, list_filter: 'discover', viewer_time_zone: 'Asia/Kolkata', page_number: 1, page_size: 9
   });
   assert.deepEqual(result.eventDates, ['2026-11-25']);
+});
+
+test('the Discover fallback fetches full cards and memberships only for the requested page', async () => {
+  const catalog = [
+    { id: 'first', start_time: '2099-01-01T00:00:00Z' },
+    { id: 'second', start_time: '2099-01-02T00:00:00Z' }
+  ];
+  const lookups = [];
+  const db = { from(table) {
+    return {
+      select(fields) { this.fields = fields; return this; },
+      order() { return this; }, eq() { return this; },
+      range() {
+        if (table === 'events') assert.ok(!this.fields.includes('description'));
+        return { data: table === 'events' ? catalog : [], count: table === 'events' ? 2 : 0 };
+      },
+      in(column, ids) {
+        lookups.push([table, ids]);
+        return { data: table === 'events' ? [{ ...catalog[1], description: 'Card body' }] : [{ event_id: 'second' }] };
+      }
+    };
+  } };
+  const result = await listEventsFromTables(db, {
+    viewer: user.id, list_filter: 'discover', viewer_time_zone: 'UTC', page_number: 2, page_size: 1
+  });
+  assert.equal(result.total, 2);
+  assert.deepEqual(result.events.map(({ id, description, joined }) => ({ id, description, joined })), [
+    { id: 'second', description: 'Card body', joined: true }
+  ]);
+  assert.deepEqual(lookups, [['events', ['second']], ['event_participants', ['second']]]);
 });
 
 test('one remaining credit pays for both profile embeddings and the saved profile', async () => {

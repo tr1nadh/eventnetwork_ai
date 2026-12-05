@@ -3,27 +3,25 @@ import { createSupabaseServerClient } from '$lib/supabase/server';
 export const handle = async ({ event, resolve }) => {
   event.locals.supabase = createSupabaseServerClient(event.cookies);
 
-  // The image reader validates the storage path and serves the same redirect
-  // to anonymous and signed-in visitors. Uploads and deletes still need auth.
-  if (event.request.method === 'GET' && event.route.id === '/api/events/images') {
+  // Image reads are session-independent. The OAuth callback exchanges its own code.
+  if (event.request.method === 'GET' &&
+    ['/api/events/images', '/auth/callback'].includes(event.route.id)) {
     event.locals.user = null;
     return resolve(event);
   }
 
-  // Use getUser() to validate the JWT with the Supabase API server-side.
-  // This is the recommended pattern from @supabase/ssr: it avoids the
-  // "Using the user object as returned from getSession()" security warning
-  // and ensures the token is authentic (not just cookie-present).
-  //
-  // For performance, we first check getSession() (fast, no API call) to see
-  // if a session cookie even exists before making the API call.
-  const { data: { session } } = await event.locals.supabase.auth.getSession();
-
-  if (session) {
-    const { data: { user }, error } = await event.locals.supabase.auth.getUser();
-    event.locals.user = error ? null : (user ?? null);
+  const { auth } = event.locals.supabase;
+  // Read-only listings can use verified token claims. Other routes keep fresh user checks.
+  if (event.request.method === 'GET' && ['/', '/events', '/discover'].includes(event.route.id)) {
+    const { data, error } = await auth.getClaims();
+    const claims = data?.claims;
+    event.locals.user = !error && claims?.sub
+      ? { id: claims.sub, email: claims.email, user_metadata: claims.user_metadata }
+      : null;
   } else {
-    event.locals.user = null;
+    const { data: { session } } = await auth.getSession();
+    const { data, error } = session ? await auth.getUser() : {};
+    event.locals.user = error ? null : (data?.user ?? null);
   }
 
   return resolve(event, {

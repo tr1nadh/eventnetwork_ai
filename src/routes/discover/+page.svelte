@@ -180,12 +180,6 @@
   }
 
   onMount(() => {
-    const url = new URL(window.location.href);
-    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (timeZone && url.searchParams.get('tz') !== timeZone) {
-      url.searchParams.set('tz', timeZone);
-      void goto(url, { replaceState: true, keepFocus: true, noScroll: true });
-    }
     updatePillsScrollState();
     const timer = setTimeout(updatePillsScrollState, 150);
     window.addEventListener('resize', updatePillsScrollState);
@@ -218,6 +212,7 @@
       params.set('status', selectedStatus);
       params.set('page', String(nextPage));
       params.set('limit', String(PAGE_SIZE));
+      if (!params.has('tz')) params.set('tz', Intl.DateTimeFormat().resolvedOptions().timeZone);
       if (searchQuery) params.set('q', searchQuery);
 
       const res = await fetch(`/api/events?${params.toString()}`);
@@ -324,6 +319,7 @@
   /** Pushes current filter state into the URL, triggering a server re-fetch */
   function applyFilters() {
     const params = new URLSearchParams(window.location.search);
+    if (!params.has('tz')) params.set('tz', Intl.DateTimeFormat().resolvedOptions().timeZone);
     // Status
     if (selectedStatus && selectedStatus !== 'all') {
       params.set('status', selectedStatus);

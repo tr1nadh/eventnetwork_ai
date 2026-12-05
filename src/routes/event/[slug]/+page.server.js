@@ -8,14 +8,14 @@ async function loadViewerData(admin, eventId, userId, isOrganizer, knownStatus) 
   if (!userId) return {};
   const status = knownStatus ?? await getEventParticipantStatus(admin, eventId, userId);
   if (status !== 'joined' && !isOrganizer) return { status };
-  const [meeting, profileRes, matches] = await Promise.all([
+  const matches = loadSavedNetworkMatches(admin, eventId, { id: userId }).catch(err => {
+    console.error('Failed to load networking matches:', err);
+    return [];
+  });
+  const [meeting, profileRes] = await Promise.all([
     admin.from('events').select('event_meeting_url').eq('id', eventId).maybeSingle(),
     admin.from('network_profiles').select('display_name, what_i_do, looking_for, about_me')
       .eq('event_id', eventId).eq('user_id', userId).maybeSingle(),
-    loadSavedNetworkMatches(admin, eventId, { id: userId }).catch(err => {
-      console.error('Failed to load networking matches:', err);
-      return [];
-    }),
   ]);
   return { status, meetingUrl: meeting.data?.event_meeting_url, profileRes, matches };
 }
@@ -72,7 +72,6 @@ export const load = async ({ params, locals }) => {
   
   if (isParticipant || isOrganizer) {
     // Hosts can switch to attendee view, so load their event profile too.
-    // Fetch profile and matches in parallel to speed up load time.
     const { profileRes, matches } = viewer;
     const { data: profileData, error: profileError } = profileRes;
     suggestedMatches = matches;

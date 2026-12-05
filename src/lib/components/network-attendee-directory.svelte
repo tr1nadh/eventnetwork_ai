@@ -77,7 +77,7 @@
   </div>
 {:else if failed}
   <div class="space-y-3 py-6">
-    <p role="alert">Couldnâ€™t load attendees.</p>
+    <p role="alert">Couldn’t load attendees.</p>
     <Button variant="outline" onclick={load}>Try again</Button>
   </div>
 {:else if !attendees.length}
@@ -89,7 +89,7 @@
       <article class="workspace-panel flex min-w-0 flex-col gap-4 p-5">
         <h3 class="break-words text-lg font-semibold">{person.name}</h3>
         <dl class="flex-1 space-y-3 text-sm">
-          {#each [["What I do", person.role], ["Who Iâ€™m looking for", person.looking_for], ["About me", person.about]] as [label, value]}
+          {#each [["What I do", person.role], ["Who I’m looking for", person.looking_for], ["About me", person.about]] as [label, value]}
             <div>
               <dt class="font-medium text-ink-400">{label}</dt>
               <dd class="mt-1 whitespace-pre-line break-words text-ink-100">{value || "Not provided"}</dd>
@@ -99,7 +99,7 @@
         {#if person.user_id !== viewerId && !person.is_current_user}
           {#if state === "none"}
             <Button disabled={connectingIds.includes(person.user_id)} onclick={() => onConnect(person)}>
-              {connectingIds.includes(person.user_id) ? "Sendingâ€¦" : "Send request"}
+              {connectingIds.includes(person.user_id) ? "Sending…" : "Send request"}
             </Button>
           {:else}
             <p role="status" class="text-sm text-ink-400">{statusLabels[state] || "Request unavailable"}</p>

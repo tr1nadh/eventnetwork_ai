@@ -12,13 +12,10 @@ export const load = async ({ locals, url }) => {
   const limit = 12;
 
   const params = new URLSearchParams({ filter, q, page: String(page), limit: String(limit) });
-  const { events, pagination } = await listEvents(locals.user, params, { includeImages: false });
-
   return {
     user: locals.user,
-    events: events ?? [],
     filter,
     q,
-    pagination: pagination ?? { page: 1, limit, total: events?.length ?? 0, totalPages: 1, hasMore: false }
+    eventList: listEvents(locals.user, params, { includeImages: false }).catch(() => null)
   };
 };

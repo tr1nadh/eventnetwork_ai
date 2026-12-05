@@ -12,7 +12,10 @@ let createEvent;
 let updateEvent;
 let loadEvent;
 let listEvents;
+let loadEventsPage;
 let loadDiscover;
+let loadConnectionsPage;
+let loadNetworkCardPage;
 let handle;
 let authClient;
 let saveProfile;
@@ -52,7 +55,10 @@ before(async () => {
   updateEvent = (await vite.ssrLoadModule('/src/routes/api/events/[id]/+server.js')).PUT;
   loadEvent = (await vite.ssrLoadModule('/src/routes/event/[slug]/+page.server.js')).load;
   listEvents = (await vite.ssrLoadModule('/src/lib/server/event-list.js')).listEvents;
+  loadEventsPage = (await vite.ssrLoadModule('/src/routes/events/+page.server.js')).load;
   loadDiscover = (await vite.ssrLoadModule('/src/routes/discover/+page.server.js')).load;
+  loadConnectionsPage = (await vite.ssrLoadModule('/src/routes/connections/+page.server.js')).load;
+  loadNetworkCardPage = (await vite.ssrLoadModule('/src/routes/network-card/+page.server.js')).load;
   handle = (await vite.ssrLoadModule('/src/hooks.server.js')).handle;
   saveProfile = (await vite.ssrLoadModule('/src/routes/api/network_profiles/+server.js')).POST;
 });
@@ -125,12 +131,15 @@ test('stored events take precedence over the demo so legacy organizers can recov
   assert.equal(result.isOrganizer, true);
 });
 
-test('event details can render while saved matches are still loading', async () => {
+test('event details can render while the schedule and saved matches are still loading', async () => {
   let finishMatches;
   const pendingMatches = new Promise(resolve => { finishMatches = resolve; });
   admin = { from(table) {
     if (table === 'matches') {
       return { select() { return this; }, eq() { return this; }, then: pendingMatches.then.bind(pendingMatches) };
+    }
+    if (table === 'event_timeline') {
+      return { select() { return this; }, eq() { return this; }, order() { return this; }, then: pendingMatches.then.bind(pendingMatches) };
     }
     return {
       select() { return this; }, eq() { return this; }, order() { return this; }, data: [],
@@ -144,6 +153,7 @@ test('event details can render while saved matches are still loading', async () 
     const result = await Promise.race([finished, new Promise(resolve => setTimeout(resolve, 50))]);
     assert.equal(result?.event.id, 'event');
     assert.equal(typeof result.suggestedMatches.then, 'function');
+    assert.equal(typeof result.timeline.then, 'function');
   } finally {
     finishMatches({ data: [] });
     await finished;
@@ -185,6 +195,68 @@ test('Discover applies the saved timezone on its first request and respects shar
     await loadDiscover({ locals: { user }, cookies, url: new URL('https://example.test/discover' + query) });
   }
   assert.deepEqual(timeZones, ['Asia/Calcutta', 'America/New_York']);
+});
+
+test('Discover returns its page data while the event list is still loading', async () => {
+  let finish;
+  admin = { rpc: () => new Promise(resolve => { finish = resolve; }) };
+  const loading = loadDiscover({
+    locals: { user }, cookies: { get: () => undefined },
+    url: new URL('https://example.test/discover')
+  });
+  try {
+    const shell = await Promise.race([loading, new Promise(resolve => setTimeout(resolve, 75))]);
+    assert.equal(shell?.user, user);
+    assert.equal(typeof shell.eventList.then, 'function');
+  } finally {
+    finish({ data: { events: [], total: 0 } });
+    await loading;
+  }
+});
+
+test('Events, Connections, and Network Card return their page shell while data is still loading', async () => {
+  let finishEvents;
+  let finishConnections;
+  let finishCards;
+  admin = {
+    rpc: () => new Promise(resolve => { finishEvents = resolve; }),
+    from(table) {
+      if (table === 'network_cards') {
+        return { select() { return this; }, eq() { return this; }, order() { return new Promise(resolve => { finishCards = resolve; }); } };
+      }
+      return { select() { return this; }, in() { return { data: [] }; } };
+    }
+  };
+  const supabase = {
+    from() {
+      return {
+        select() { return this; }, eq() { return this; }, or() { return this; }, not() { return this; },
+        order() { return this; }, range: () => new Promise(resolve => { finishConnections = resolve; })
+      };
+    }
+  };
+
+  const eventsLoading = loadEventsPage({ locals: { user }, url: new URL('https://example.test/events') });
+  const connectionsLoading = loadConnectionsPage({ locals: { user, supabase }, url: new URL('https://example.test/connections') });
+  const cardLoading = loadNetworkCardPage({ locals: { user }, url: new URL('https://example.test/network-card') });
+
+  try {
+    const [eventsShell, connectionsShell, cardShell] = await Promise.race([
+      Promise.all([eventsLoading, connectionsLoading, cardLoading]),
+      new Promise(resolve => setTimeout(() => resolve([]), 75))
+    ]);
+    assert.equal(eventsShell?.user, user);
+    assert.equal(typeof eventsShell.eventList.then, 'function');
+    assert.equal(connectionsShell?.user, user);
+    assert.equal(typeof connectionsShell.connectionList.then, 'function');
+    assert.equal(cardShell?.user, user);
+    assert.equal(typeof cardShell.cards.then, 'function');
+  } finally {
+    finishEvents?.({ data: { events: [], total: 0 } });
+    finishConnections?.({ data: [], count: 0 });
+    finishCards?.({ data: [] });
+    await Promise.all([eventsLoading, connectionsLoading, cardLoading]);
+  }
 });
 
 test('the Discover fallback puts an early-morning event on its local calendar day', async () => {

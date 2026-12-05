@@ -1,6 +1,7 @@
 <script>
   import { goto } from '$app/navigation';
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { browser } from '$app/environment';
+  import { onDestroy, tick } from 'svelte';
   import { Camera, Edit3, LoaderCircle, Save, Share2, X } from '@lucide/svelte';
 
   import PageShell from '$lib/components/page-shell.svelte';
@@ -13,11 +14,11 @@
   export let data;
 
   const emptyCard = { id: null, what_i_do: '', about_me: '' };
-  let card = { ...(data.cards?.[0] ?? emptyCard) };
+  let card = { ...emptyCard };
   let draft = { ...card };
   let editing = false;
   let sharing = false;
-  let loading = Boolean(data.cardsError);
+  let loading = true;
   let loadError = '';
   let saving = false;
   let signingOut = false;
@@ -242,7 +243,22 @@
     }
   }
 
-  onMount(() => { if (data.cardsError) loadCard(); });
+  let lastCardsPromise;
+  $: if (browser && data.cards !== lastCardsPromise) receiveCards(data.cards);
+
+  async function receiveCards(pending) {
+    lastCardsPromise = pending;
+    loading = true;
+    loadError = '';
+    const cards = await Promise.resolve(pending).catch(() => null);
+    if (pending !== data.cards) return;
+    if (cards) {
+      card = { ...(cards[0] ?? emptyCard), display_name: settingsName };
+      loading = false;
+    } else {
+      await loadCard();
+    }
+  }
   onDestroy(stopLiveScanner);
 </script>
 
@@ -265,7 +281,14 @@
   <main class="workspace-page workspace-form relative {sharing ? 'z-[110] pointer-events-none' : 'z-20'}">
     <h1 class="workspace-title mb-6">Network Card</h1>
     {#if loading}
-      <div class="text-sm text-ink-400">Loading…</div>
+      <p class="sr-only" role="status">Loading network card</p>
+      <div class="workspace-panel max-w-xl animate-pulse space-y-5 p-6 motion-reduce:animate-none sm:p-10" aria-hidden="true">
+        <div class="size-11 rounded-2xl bg-white/10"></div>
+        <div class="h-7 w-1/2 rounded bg-white/10"></div>
+        <div class="h-3 w-4/5 rounded bg-white/5"></div>
+        <div class="h-3 w-3/5 rounded bg-white/5"></div>
+        <div class="h-9 w-28 rounded-xl bg-white/10"></div>
+      </div>
     {:else if loadError}
       <div class="workspace-panel max-w-xl p-6">
         <p role="alert" class="text-sm text-ink-300">{loadError}</p>

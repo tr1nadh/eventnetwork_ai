@@ -58,7 +58,23 @@
 </script>
 
 {#if loading}
-  <p role="status" class="py-6 text-sm text-ink-400">Loading attendeesâ€¦</p>
+  <p class="sr-only" role="status">Loading attendees…</p>
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+    {#each Array(3) as _}
+      <div class="workspace-panel animate-pulse space-y-4 p-5 motion-reduce:animate-none">
+        <div class="h-5 w-1/2 rounded bg-white/10"></div>
+        <div class="space-y-2">
+          <div class="h-3 w-20 rounded bg-white/10"></div>
+          <div class="h-3 w-full rounded bg-white/5"></div>
+        </div>
+        <div class="space-y-2">
+          <div class="h-3 w-28 rounded bg-white/10"></div>
+          <div class="h-3 w-4/5 rounded bg-white/5"></div>
+        </div>
+        <div class="h-9 w-full rounded-xl bg-white/10"></div>
+      </div>
+    {/each}
+  </div>
 {:else if failed}
   <div class="space-y-3 py-6">
     <p role="alert">Couldnâ€™t load attendees.</p>

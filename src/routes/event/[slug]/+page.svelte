@@ -1,6 +1,7 @@
 <script>
   import NetworkAttendeeDirectory from "$lib/components/network-attendee-directory.svelte";
   import EventOverviewSchedule from "$lib/components/event-overview-schedule.svelte";
+  import EventContentPlaceholder from "$lib/components/event-content-placeholder.svelte";
   import OnlineEventJoin from "$lib/components/online-event-join.svelte";
   import EventDateTime from "$lib/components/event-date-time.svelte";
   import { endTimeOnSameDay, oneHourAfter } from "$lib/event-datetime";
@@ -106,7 +107,9 @@
   let realtimeChannel;
 
   // Announcements State & Reactive Handlers
-  let announcementsList = data.announcements ?? [];
+  let announcementsList = [];
+  let loadingAnnouncements = Boolean(data.announcements?.then);
+  let announcementsError = false;
   let announcementSearchQuery = "";
   let pinnedSlideIndex = 0;
   let pinnedSlideDirection = 1;
@@ -140,7 +143,16 @@
   let savingAnnouncement = false;
   let deletingAnnouncementId = null;
 
-  $: announcementsList = data.announcements ?? [];
+  $: if (browser) loadAnnouncements(data.announcements);
+
+  async function loadAnnouncements(pending) {
+    loadingAnnouncements = Boolean(pending?.then);
+    const result = await Promise.resolve(pending).catch(() => null);
+    if (pending !== data.announcements) return;
+    announcementsList = result ?? [];
+    announcementsError = result === null;
+    loadingAnnouncements = false;
+  }
 
   $: pinnedAnnouncements = announcementsList
     .filter((a) => a.is_pinned)
@@ -697,9 +709,18 @@
   let deleteEventError = "";
 
   // --- Event Timeline State & Handlers ---
-  let timelineItems = data.timeline || [];
-  $: if (data.timeline) {
-    timelineItems = data.timeline;
+  let timelineItems = [];
+  let loadingTimeline = Boolean(data.timeline?.then);
+  let timelineLoadError = false;
+  $: if (browser) loadTimeline(data.timeline);
+
+  async function loadTimeline(pending) {
+    loadingTimeline = Boolean(pending?.then);
+    const result = await Promise.resolve(pending).catch(() => null);
+    if (pending !== data.timeline) return;
+    timelineItems = result ?? [];
+    timelineLoadError = result === null;
+    loadingTimeline = false;
   }
 
   // --- All concurrently live sessions (can be more than one) ---
@@ -3238,6 +3259,8 @@
             {currentEvent}
             {currentTime}
             {timelineItems}
+            {loadingTimeline}
+            timelineError={timelineLoadError}
             {isEventEnded}
             {isAttendeeRegistrationFull}
             {isJoinAfterStartClosed}
@@ -3871,7 +3894,11 @@
                   <OnlineEventJoin event={currentEvent} now={currentTime} />
                 {/if}
 
-                <EventOverviewSchedule items={timelineItems} now={currentTime} formatTime={formatTimelineTimeRange} onLocation={jumpToVenueLocation} venueEnabled={currentEvent.is_venue_enabled} />
+                {#if loadingTimeline || timelineLoadError}
+                  <EventContentPlaceholder label="the schedule" failed={timelineLoadError && !loadingTimeline} />
+                {:else}
+                  <EventOverviewSchedule items={timelineItems} now={currentTime} formatTime={formatTimelineTimeRange} onLocation={jumpToVenueLocation} venueEnabled={currentEvent.is_venue_enabled} />
+                {/if}
               </div>
             </Tabs.Content>
 
@@ -3987,6 +4014,9 @@
 
             <!-- Announcements tab -->
             <Tabs.Content value="announcements" class="mt-4">
+              {#if loadingAnnouncements || announcementsError}
+                <EventContentPlaceholder label="announcements" failed={announcementsError && !loadingAnnouncements} />
+              {:else}
               <div class="space-y-6 animate-fade-in">
                 <!-- Action & Search Bar -->
                 <div
@@ -4437,6 +4467,7 @@
                   </div>
                 {/if}
               </div>
+              {/if}
             </Tabs.Content>
 
             <!-- Networking profile dialog (portaled outside) -->
@@ -7222,7 +7253,9 @@
                 </div>
 
                 <!-- Sessions List -->
-                {#if timelineItems.length === 0}
+                {#if loadingTimeline || timelineLoadError}
+                  <EventContentPlaceholder label="the schedule" failed={timelineLoadError && !loadingTimeline} />
+                {:else if timelineItems.length === 0}
                   <div
                     class="glass rounded-2xl border border-white/8 p-12 text-center space-y-4"
                   >

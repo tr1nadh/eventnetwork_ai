@@ -6,17 +6,19 @@ import { error } from '@sveltejs/kit';
 
 async function loadViewerData(admin, eventId, userId, isOrganizer, knownStatus) {
   if (!userId) return {};
-  const status = knownStatus ?? await getEventParticipantStatus(admin, eventId, userId);
+  const [status, meeting, profileRes] = await Promise.all([
+    knownStatus !== undefined
+      ? Promise.resolve(knownStatus)
+      : getEventParticipantStatus(admin, eventId, userId),
+    admin.from('events').select('event_meeting_url').eq('id', eventId).maybeSingle(),
+    admin.from('network_profiles').select('display_name, what_i_do, looking_for, about_me')
+      .eq('event_id', eventId).eq('user_id', userId).maybeSingle(),
+  ]);
   if (status !== 'joined' && !isOrganizer) return { status };
   const matches = loadSavedNetworkMatches(admin, eventId, { id: userId }).catch(err => {
     console.error('Failed to load networking matches:', err);
     return [];
   });
-  const [meeting, profileRes] = await Promise.all([
-    admin.from('events').select('event_meeting_url').eq('id', eventId).maybeSingle(),
-    admin.from('network_profiles').select('display_name, what_i_do, looking_for, about_me')
-      .eq('event_id', eventId).eq('user_id', userId).maybeSingle(),
-  ]);
   return { status, meetingUrl: meeting.data?.event_meeting_url, profileRes, matches };
 }
 
@@ -55,14 +57,13 @@ export const load = async ({ params, locals }) => {
   const knownStatus = await requireEventReadAccess(admin, data, userId);
   const isOrganizer = Boolean(userId && data.created_by === userId);
 
-  const [viewer, timelineRes, announcementsRes] = await Promise.all([
-    loadViewerData(admin, data.id, userId, isOrganizer, knownStatus),
-    admin.from('event_timeline').select('*').eq('event_id', data.id)
-      .order('start_time', { ascending: true }).order('sort_order', { ascending: true }),
-    admin.from('event_announcements').select('*').eq('event_id', data.id)
-      .order('is_pinned', { ascending: false }).order('created_at', { ascending: false }),
-
-  ]);
+  const timeline = Promise.resolve(admin.from('event_timeline').select('*').eq('event_id', data.id)
+    .order('start_time', { ascending: true }).order('sort_order', { ascending: true }))
+    .then(result => result.error ? null : result.data ?? []).catch(() => null);
+  const announcements = Promise.resolve(admin.from('event_announcements').select('*').eq('event_id', data.id)
+    .order('is_pinned', { ascending: false }).order('created_at', { ascending: false }))
+    .then(result => result.error ? null : result.data ?? []).catch(() => null);
+  const viewer = await loadViewerData(admin, data.id, userId, isOrganizer, knownStatus);
   const participantStatus = viewer.status;
   const isParticipant = participantStatus === 'joined';
   if (viewer.meetingUrl) data.event_meeting_url = viewer.meetingUrl;
@@ -101,8 +102,8 @@ export const load = async ({ params, locals }) => {
   return {
     event: data,
     suggestedMatches,
-    timeline: timelineRes.data ?? [],
-    announcements: announcementsRes.data ?? [],
+    timeline,
+    announcements,
     user: locals.user,
     isOrganizer,
     isParticipant,

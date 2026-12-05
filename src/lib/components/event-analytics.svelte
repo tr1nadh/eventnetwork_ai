@@ -222,7 +222,32 @@
     <p role="alert">{loadError}</p>
     <Button onclick={loadAnalytics}>Retry</Button>
   {:else}
-    <p role="status">Loading analytics…</p>
+    <p class="sr-only" role="status">Loading analytics…</p>
+    <div class="space-y-5 animate-pulse motion-reduce:animate-none" aria-hidden="true">
+      <div class="glass rounded-2xl border border-white/8 p-6 space-y-3">
+        <div class="h-3.5 w-36 rounded bg-white/10"></div>
+        <div class="h-7 w-72 max-w-full rounded bg-white/10"></div>
+        <div class="h-3.5 w-2/3 rounded bg-white/5"></div>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {#each Array(4) as _}
+          <div class="glass rounded-2xl border border-white/8 p-5 space-y-3">
+            <div class="h-3 w-24 rounded bg-white/10"></div>
+            <div class="h-8 w-16 rounded bg-white/10"></div>
+          </div>
+        {/each}
+      </div>
+      <div class="grid gap-5 lg:grid-cols-2">
+        {#each Array(2) as _}
+          <div class="glass rounded-2xl border border-white/8 p-6 space-y-4">
+            <div class="h-5 w-44 rounded bg-white/10"></div>
+            <div class="h-3 w-full rounded bg-white/5"></div>
+            <div class="h-3 w-5/6 rounded bg-white/5"></div>
+            <div class="h-3 w-2/3 rounded bg-white/5"></div>
+          </div>
+        {/each}
+      </div>
+    </div>
   {/if}
 {:else}
   <div

@@ -23,6 +23,7 @@
   import { Badge } from "$lib/components/ui/badge/index.js";
   import { Input } from "$lib/components/ui/input/index.js";
   import { goto, invalidateAll } from "$app/navigation";
+  import { browser } from "$app/environment";
   import { navigating } from "$app/stores";
   import { toast } from "$lib/components/ui/sonner/index.js";
   import { myEventsStore, clearAllEventStores } from "$lib/stores/eventStore";
@@ -31,22 +32,31 @@
   export let data;
 
   let refreshing = false;
+  let eventList;
+  let loadingEvents = true;
+  $: if (browser) loadEvents(data.eventList);
+  $: navigatingHere = $navigating?.to?.route?.id === "/events";
+  $: pagination = eventList?.pagination;
+
+  async function loadEvents(pending) {
+    loadingEvents = true;
+    const result = await pending.catch(() => null);
+    if (pending !== data.eventList) return;
+    eventList = result;
+    myEventsStore.set(result?.events ?? []);
+    loadingEvents = false;
+  }
 
   async function refreshEvents() {
     refreshing = true;
     try {
       await invalidateAll();
+      if (!(await data.eventList)) throw new Error("Could not load events");
       toast.success("Events refreshed!");
     } catch {
       toast.error("Failed to refresh events");
     } finally {
       refreshing = false;
-    }
-  }
-
-  $: {
-    if (data.events) {
-      myEventsStore.set(data.events);
     }
   }
 
@@ -177,7 +187,7 @@
   }
 
   function goToPage(page) {
-    if (page < 1 || page > data.pagination.totalPages) return;
+    if (!pagination || page < 1 || page > pagination.totalPages) return;
     const params = new URLSearchParams(window.location.search);
     params.set("page", String(page));
     goto(`?${params.toString()}`, { keepFocus: true, noScroll: false });
@@ -209,7 +219,7 @@
           variant="outline"
           onclick={refreshEvents}
           class="gap-2 border-white/10 bg-white/5 hover:bg-white/10 text-white"
-          disabled={refreshing || $navigating}
+          disabled={refreshing || navigatingHere}
           title="Refresh events list"
         >
           <RefreshCw size={15} class={refreshing ? "animate-spin" : ""} />
@@ -233,8 +243,8 @@
     >
       <div
         class="flex items-center gap-2 p-1 glass rounded-xl border border-white/8 transition-opacity duration-200"
-        class:opacity-50={$navigating}
-        class:pointer-events-none={$navigating}
+        class:opacity-50={navigatingHere}
+        class:pointer-events-none={navigatingHere}
       >
         <button
           class="rounded-lg px-4 py-1.5 text-sm font-semibold transition {data.filter ===
@@ -305,7 +315,8 @@
 
     <!-- Events grid -->
     <div class="animate-slide-up-delay-1">
-      {#if $navigating}
+      {#if loadingEvents || navigatingHere}
+        <p class="sr-only" role="status">Loading events</p>
         <!-- Skeleton card grid -->
         <div class="events-grid">
           {#each Array(6) as _}
@@ -322,6 +333,11 @@
               </div>
             </div>
           {/each}
+        </div>
+      {:else if !eventList}
+        <div class="workspace-panel p-6">
+          <p role="alert">Could not load events.</p>
+          <Button variant="outline" class="mt-4" onclick={refreshEvents}>Try again</Button>
         </div>
       {:else if filteredEvents.length}
         <div class="events-grid">
@@ -469,17 +485,17 @@
         </div>
       {/if}
 
-      {#if data.pagination.totalPages > 1 && !$navigating}
+      {#if pagination?.totalPages > 1 && !loadingEvents && !navigatingHere}
         <nav class="mt-8 flex flex-wrap items-center justify-between gap-4" aria-label="Events pagination">
           <p class="text-xs text-ink-500">
-            Showing {(data.pagination.page - 1) * data.pagination.limit + 1}–{Math.min(data.pagination.page * data.pagination.limit, data.pagination.total)} of {data.pagination.total} events
+            Showing {(pagination.page - 1) * pagination.limit + 1}–{Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} events
           </p>
           <div class="flex items-center gap-2">
-            <Button variant="outline" size="sm" class="border-white/10" disabled={data.pagination.page === 1} onclick={() => goToPage(data.pagination.page - 1)}>
+            <Button variant="outline" size="sm" class="border-white/10" disabled={pagination.page === 1} onclick={() => goToPage(pagination.page - 1)}>
               <ChevronLeft size={15} /> Previous
             </Button>
-            <span class="px-2 text-xs text-ink-400">Page {data.pagination.page} of {data.pagination.totalPages}</span>
-            <Button variant="outline" size="sm" class="border-white/10" disabled={!data.pagination.hasMore} onclick={() => goToPage(data.pagination.page + 1)}>
+            <span class="px-2 text-xs text-ink-400">Page {pagination.page} of {pagination.totalPages}</span>
+            <Button variant="outline" size="sm" class="border-white/10" disabled={!pagination.hasMore} onclick={() => goToPage(pagination.page + 1)}>
               Next <ChevronRight size={15} />
             </Button>
           </div>

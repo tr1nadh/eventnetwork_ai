@@ -19,15 +19,9 @@ export const load = async ({ locals, url, cookies }) => {
   params.set('filter', 'discover');
   const timeZone = cookies.get('event-time-zone');
   if (!params.has('tz') && timeZone) params.set('tz', timeZone);
-  const result = await listEvents(locals.user, params, { includeImages: false });
-
   return {
     user: locals.user,
-    events: result.events ?? [],
-    pagination: result.pagination ?? { page: 1, limit: 9, total: result.events?.length ?? 0, hasMore: false },
-    counts: result.counts ?? { all: 0, live: 0, upcoming: 0, completed: 0 },
-    formatCounts: result.formatCounts ?? { online: 0, offline: 0 },
-    eventDates: result.eventDates ?? [],
+    eventList: listEvents(locals.user, params, { includeImages: false }).catch(() => null),
     status,
     page,
     limit,

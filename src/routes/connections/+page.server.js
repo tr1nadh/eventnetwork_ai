@@ -8,6 +8,7 @@ export async function load({ locals, url }) {
 
   return {
     user: locals.user,
-    ...await loadConnections({ locals, url: new URL("/api/connections?filter=all&page=1&limit=50", url) })
+    connectionList: loadConnections({ locals, url: new URL("/api/connections?filter=all&page=1&limit=50", url) })
+      .catch(() => null)
   };
 }

@@ -1,5 +1,6 @@
 <script>
   import EventDateTime from "$lib/components/event-date-time.svelte";
+  import EventContentPlaceholder from "$lib/components/event-content-placeholder.svelte";
   import { page } from '$app/stores';
   import { CalendarClock, MapPin, Check, Copy, LoaderCircle, Clock, CheckCheck } from '@lucide/svelte';
   import { Button } from '$lib/components/ui/button/index.js';
@@ -8,6 +9,8 @@
   export let currentEvent;
   export let currentTime;
   export let timelineItems;
+  export let loadingTimeline = false;
+  export let timelineError = false;
   export let isEventEnded;
   export let isAttendeeRegistrationFull;
   export let isJoinAfterStartClosed;
@@ -103,13 +106,17 @@
           <span class="h-5 w-1 rounded-full bg-amber-400"></span>
           Schedule & Agenda
         </h2>
-        <p class="text-sm text-ink-400 mt-2">
-          {timelineItems.length} {timelineItems.length === 1 ? "session" : "sessions"} planned
-        </p>
+        {#if !loadingTimeline && !timelineError}
+          <p class="text-sm text-ink-400 mt-2">
+            {timelineItems.length} {timelineItems.length === 1 ? "session" : "sessions"} planned
+          </p>
+        {/if}
       </div>
     </div>
 
-    {#if timelineItems.length === 0}
+    {#if loadingTimeline || timelineError}
+      <EventContentPlaceholder label="the schedule" failed={timelineError && !loadingTimeline} />
+    {:else if timelineItems.length === 0}
       <p class="text-sm text-ink-400">The schedule has not been announced yet.</p>
     {:else}
       <!-- Timeline Rail -->

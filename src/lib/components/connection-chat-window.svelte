@@ -172,7 +172,12 @@
 
     <div bind:this={messageViewport} class="message-viewport min-h-0 flex-1 space-y-3 overflow-y-scroll bg-[radial-gradient(circle_at_top,#1b2633_0%,#101114_48%)] px-5 py-5">
       {#if loadingMessages || (!messagesReady && !loadError)}
-        <div class="flex h-full items-center justify-center text-sm text-ink-300"><LoaderCircle size={16} class="mr-2 animate-spin" /> Loading conversation</div>
+        <p class="sr-only" role="status">Loading conversation</p>
+        <div class="space-y-4 py-2 animate-pulse motion-reduce:animate-none" aria-hidden="true">
+          <div class="flex justify-start"><div class="h-12 w-56 rounded-2xl rounded-bl-md bg-white/8"></div></div>
+          <div class="flex justify-end"><div class="h-10 w-44 rounded-2xl rounded-br-md bg-primary/20"></div></div>
+          <div class="flex justify-start"><div class="h-16 w-64 rounded-2xl rounded-bl-md bg-white/8"></div></div>
+        </div>
       {:else if loadError}
         <div class="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-200">{loadError}</div>
       {:else if !messages.length}

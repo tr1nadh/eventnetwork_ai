@@ -32,7 +32,8 @@
   import { Button } from "$lib/components/ui/button/index.js";
   import { Badge } from "$lib/components/ui/badge/index.js";
   import { Input } from "$lib/components/ui/input/index.js";
-  import { goto } from "$app/navigation";
+  import { goto, invalidateAll } from "$app/navigation";
+  import { browser } from "$app/environment";
   import { navigating } from "$app/stores";
   import { toast } from "$lib/components/ui/sonner/index.js";
   import { clearAllEventStores } from "$lib/stores/eventStore";
@@ -192,17 +193,31 @@
   // Server pagination & reactive state
   const PAGE_SIZE = 9;
   let loadingMore = false;
+  let loadingEvents = true;
+  let eventList;
+  $: if (browser) loadEvents(data.eventList);
 
+  async function loadEvents(pending) {
+    loadingEvents = true;
+    loadingMore = false;
+    const result = await pending.catch(() => null);
+    if (pending !== data.eventList) return;
+    eventList = result;
+    loadingEvents = false;
+  }
+
+  $: navigatingHere = $navigating?.to?.route?.id === "/discover";
   $: selectedStatus = data.status || 'all';
-  $: eventsList = data.events || [];
-  $: pagination = data.pagination || { page: 1, limit: PAGE_SIZE, total: (data.events || []).length, hasMore: false };
-  $: counts = data.counts || { all: 0, live: 0, upcoming: 0, completed: 0 };
-  $: eventDatesSet = new Set(data.eventDates || []);
-  $: onlineCount = data.formatCounts?.online ?? 0;
-  $: offlineCount = data.formatCounts?.offline ?? 0;
+  $: eventsList = eventList?.events ?? [];
+  $: pagination = eventList?.pagination ?? { page: 1, limit: PAGE_SIZE, total: 0, hasMore: false };
+  $: counts = eventList?.counts ?? { all: 0, live: 0, upcoming: 0, completed: 0 };
+  $: eventDatesSet = new Set(eventList?.eventDates ?? []);
+  $: onlineCount = eventList?.formatCounts?.online ?? 0;
+  $: offlineCount = eventList?.formatCounts?.offline ?? 0;
 
   async function loadMore() {
     if (loadingMore || !pagination.hasMore) return;
+    const listing = data.eventList;
     loadingMore = true;
     try {
       const nextPage = (pagination.page || 1) + 1;
@@ -218,6 +233,7 @@
       const res = await fetch(`/api/events?${params.toString()}`);
       if (res.ok) {
         const result = await res.json();
+        if (listing !== data.eventList) return;
         eventsList = [...eventsList, ...(result.events || [])];
         pagination = result.pagination;
       } else {
@@ -226,7 +242,7 @@
     } catch {
       toast.error("Network error loading more events.");
     } finally {
-      loadingMore = false;
+      if (listing === data.eventList) loadingMore = false;
     }
   }
 
@@ -920,9 +936,13 @@
       </div>
 
       <div class="text-xs sm:text-sm font-semibold text-ink-300">
-        Showing {eventsList.length} of {pagination.total} {pagination.total === 1 ? 'event' : 'events'}
-        {#if counts.all !== pagination.total}
-          <span class="text-xs text-ink-400 font-normal">(filtered from {counts.all})</span>
+        {#if loadingEvents || navigatingHere}
+          <span class="inline-block h-3.5 w-32 animate-pulse rounded bg-white/10 align-middle motion-reduce:animate-none" aria-hidden="true"></span>
+        {:else}
+          Showing {eventsList.length} of {pagination.total} {pagination.total === 1 ? 'event' : 'events'}
+          {#if counts.all !== pagination.total}
+            <span class="text-xs text-ink-400 font-normal">(filtered from {counts.all})</span>
+          {/if}
         {/if}
       </div>
     </div>
@@ -949,7 +969,7 @@
               ? 'bg-slate-950/20 text-slate-950'
               : 'bg-white/8 text-slate-400'}"
           >
-            {counts.all}
+            {loadingEvents || navigatingHere ? '…' : counts.all}
           </span>
         </button>
 
@@ -975,7 +995,7 @@
               ? 'bg-white/20 text-white'
               : counts.live > 0 ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : 'bg-white/8 text-slate-400'}"
           >
-            {counts.live}
+            {loadingEvents || navigatingHere ? '…' : counts.live}
           </span>
         </button>
 
@@ -994,7 +1014,7 @@
               ? 'bg-slate-950/20 text-slate-950'
               : 'bg-white/8 text-slate-400'}"
           >
-            {counts.upcoming}
+            {loadingEvents || navigatingHere ? '…' : counts.upcoming}
           </span>
         </button>
 
@@ -1013,7 +1033,7 @@
               ? 'bg-slate-950/20 text-slate-950'
               : 'bg-white/8 text-slate-400'}"
           >
-            {counts.completed}
+            {loadingEvents || navigatingHere ? '…' : counts.completed}
           </span>
         </button>
       </div>
@@ -1140,7 +1160,7 @@
             All Events
           {/if}
           <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-white/10 text-slate-300">
-            {pagination.total}
+            {loadingEvents || navigatingHere ? '…' : pagination.total}
           </span>
         </h2>
         <p class="text-xs text-ink-400 mt-0.5">
@@ -1161,7 +1181,8 @@
 
     <!-- Events Grid Container (Full-width on desktop) -->
     <div class="w-full animate-slide-up-delay-1">
-      {#if $navigating}
+      {#if loadingEvents || navigatingHere}
+        <p class="sr-only" role="status">Loading events</p>
         <!-- Skeleton card grid -->
         <div class="events-grid">
           {#each Array(6) as _}
@@ -1178,6 +1199,11 @@
               </div>
             </div>
           {/each}
+        </div>
+      {:else if !eventList}
+        <div class="workspace-panel p-6">
+          <p role="alert">Could not load events.</p>
+          <Button variant="outline" class="mt-4" onclick={() => invalidateAll()}>Try again</Button>
         </div>
       {:else if eventsList.length}
         <div class="events-grid">

@@ -6,6 +6,7 @@
 
   import { createSupabaseBrowserClient } from "$lib/supabase/client";
   import { goto } from "$app/navigation";
+  import { browser } from "$app/environment";
   import { clearAllEventStores } from "$lib/stores/eventStore";
   import { clearAllChatStores } from "$lib/stores/chatStore";
   import { Avatar, AvatarFallback, AvatarImage } from "$lib/components/ui/avatar/index.js";
@@ -14,11 +15,12 @@
 
   export let data;
 
-  let connections = data.connections ?? [];
-  let loadingConnections = false;
+  let connections = [];
+  let loadingConnections = true;
+  let connectionsError = false;
   let loadingMoreConnections = false;
   let connectionsPage = 1;
-  let connectionsHasMore = Boolean(data.hasMore);
+  let connectionsHasMore = false;
   let signingOut = false;
   let selectedConnection = null;
   let selectedHistory = [];
@@ -26,6 +28,20 @@
   let updatingRequest = false;
   const supabase = createSupabaseBrowserClient();
   const dateFormatter = new Intl.DateTimeFormat([], { month: "short", day: "numeric", year: "numeric" });
+
+  $: if (browser) loadConnections(data.connectionList);
+
+  async function loadConnections(pending) {
+    loadingConnections = true;
+    connectionsHasMore = false;
+    const result = await pending.catch(() => null);
+    if (pending !== data.connectionList) return;
+    connections = result?.connections ?? [];
+    connectionsPage = 1;
+    connectionsHasMore = Boolean(result?.hasMore);
+    connectionsError = !result;
+    loadingConnections = false;
+  }
 
   function getInitials(name) { return (name ?? "?").split(" ").map((part) => part[0]).filter(Boolean).slice(0, 2).join("").toUpperCase(); }
   function otherUserId(connection) { return connection.sender_user_id === data.user?.id ? connection.receiver_user_id : connection.sender_user_id; }
@@ -65,6 +81,7 @@
       const payload = await res.json();
       connections = payload.connections ?? [];
       connectionsHasMore = Boolean(payload.hasMore);
+      connectionsError = false;
     } catch {
       toast.error("Could not load connections");
     } finally {
@@ -141,7 +158,21 @@
         </header>
         <div class="min-h-0 flex-1 overflow-y-auto">
           {#if loadingConnections}
-            <div class="flex justify-center py-12 text-sm text-ink-400"><LoaderCircle size={16} class="mr-2 animate-spin" /> Loading people</div>
+            <p class="sr-only" role="status">Loading connections</p>
+            {#each Array(6) as _}
+              <div class="flex animate-pulse items-center gap-3 border-b border-white/5 px-4 py-3 motion-reduce:animate-none" aria-hidden="true">
+                <div class="size-10 shrink-0 rounded-full bg-white/10"></div>
+                <div class="flex flex-1 flex-col gap-2">
+                  <div class="h-3 w-2/3 rounded bg-white/10"></div>
+                  <div class="h-2 w-1/3 rounded bg-white/5"></div>
+                </div>
+              </div>
+            {/each}
+          {:else if connectionsError}
+            <div class="px-4 py-6">
+              <p role="alert">Could not load connections.</p>
+              <Button variant="outline" class="mt-4" onclick={fetchAllConnections}>Try again</Button>
+            </div>
           {:else}
             <div class="border-b border-white/8 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-ink-400">Chats</div>
             {#if acceptedPeople.length}
@@ -176,7 +207,22 @@
           <ArrowLeft size={16} /> People
         </button>
         {#if selectedConnection}
-          {#await import("$lib/components/connection-chat-window.svelte")}<p role="status">Loading chat…</p>{:then module}<svelte:component this={module.default} connection={selectedConnection} currentUserId={data.user?.id} history={selectedHistory} />{:catch}<p role="alert">Could not load chat. Please reload and retry.</p>{/await}
+          {#await import("$lib/components/connection-chat-window.svelte")}
+            <p class="sr-only" role="status">Loading chat…</p>
+            <div class="flex h-full flex-col animate-pulse motion-reduce:animate-none" aria-hidden="true">
+              <div class="border-b border-white/8 bg-card px-5 py-4 flex items-center gap-3">
+                <div class="size-11 rounded-full bg-white/10"></div>
+                <div class="space-y-2">
+                  <div class="h-4 w-32 rounded bg-white/10"></div>
+                  <div class="h-3 w-20 rounded bg-white/5"></div>
+                </div>
+              </div>
+              <div class="flex-1 space-y-4 p-5">
+                <div class="h-12 w-56 rounded-2xl bg-white/8"></div>
+                <div class="ml-auto h-10 w-44 rounded-2xl bg-primary/20"></div>
+              </div>
+            </div>
+          {:then module}<svelte:component this={module.default} connection={selectedConnection} currentUserId={data.user?.id} history={selectedHistory} />{:catch}<p role="alert">Could not load chat. Please reload and retry.</p>{/await}
         {:else if selectedRequest}
           <div class="flex h-full min-h-0 flex-col items-center justify-center rounded-2xl border border-white/8 bg-white/[0.02] px-6 text-center">
             <Avatar class="mb-4 size-16 border border-white/10"><AvatarImage src={selectedRequest.profile?.avatar_url ?? undefined} /><AvatarFallback>{getInitials(selectedRequest.profile?.display_name)}</AvatarFallback></Avatar><h2 class="text-xl font-semibold text-white">{selectedRequest.profile?.display_name ?? "Connection request"}</h2><p class="mt-2 max-w-sm text-sm leading-6 text-ink-400">{selectedRequest.type === "received" ? `Wants to connect with you from ${selectedRequest.event_name}.` : `Your request from ${selectedRequest.event_name} is awaiting acceptance. Chat will unlock once they accept.`}</p>

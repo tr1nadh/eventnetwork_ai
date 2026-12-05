@@ -24,6 +24,7 @@
     Flame,
     Clock,
     Radio,
+    LoaderCircle,
   } from "@lucide/svelte";
   import { onMount, onDestroy } from "svelte";
   import Sidebar from "$lib/components/sidebar.svelte";
@@ -44,6 +45,7 @@
   const supabase = createSupabaseBrowserClient();
   let signingOut = false;
   let copiedSlug = null;
+  let openingSlug = null;
 
   // Filter states — initialised from URL (returned by server)
   let filterOnline = data.format === 'online';
@@ -540,9 +542,15 @@
     }
   }
 
-  function openEvent(slug) {
+  async function openEvent(slug) {
+    if (openingSlug) return;
+    openingSlug = slug;
     const from = window.location.pathname + window.location.search;
-    goto(`/event/${slug}?from=${encodeURIComponent(from)}`);
+    try {
+      await goto(`/event/${slug}?from=${encodeURIComponent(from)}`);
+    } finally {
+      openingSlug = null;
+    }
   }
 
   let searchTimeout;
@@ -1329,19 +1337,29 @@
                   <Button
                     id="open-event-{event.slug}"
                     onclick={() => openEvent(event.slug)}
+                    disabled={Boolean(openingSlug)}
                     class="bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs px-3 py-1.5 h-auto shadow-md shadow-rose-500/20 gap-1.5"
                   >
                     <span>Join Now</span>
-                    <ArrowRight size={13} />
+                    {#if openingSlug === event.slug}
+                      <LoaderCircle size={13} class="animate-spin" />
+                    {:else}
+                      <ArrowRight size={13} />
+                    {/if}
                   </Button>
                 {:else}
                   <Button
                     id="open-event-{event.slug}"
                     onclick={() => openEvent(event.slug)}
+                    disabled={Boolean(openingSlug)}
                     class="card-view-btn gap-1.5 text-xs px-3 py-1.5 h-auto"
                   >
                     <span>View</span>
-                    <ArrowRight size={13} />
+                    {#if openingSlug === event.slug}
+                      <LoaderCircle size={13} class="animate-spin" />
+                    {:else}
+                      <ArrowRight size={13} />
+                    {/if}
                   </Button>
                 {/if}
               </div>

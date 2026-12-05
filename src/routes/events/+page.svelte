@@ -15,6 +15,7 @@
     Lock,
     ChevronLeft,
     ChevronRight,
+    LoaderCircle,
   } from "@lucide/svelte";
   import Sidebar from "$lib/components/sidebar.svelte";
   import PageShell from "$lib/components/page-shell.svelte";
@@ -63,6 +64,7 @@
   const supabase = createSupabaseBrowserClient();
   let signingOut = false;
   let copiedSlug = null;
+  let openingSlug = null;
 
   let statusFilter = "all";
 
@@ -143,9 +145,15 @@
     }
   }
 
-  function openEvent(slug) {
+  async function openEvent(slug) {
+    if (openingSlug) return;
+    openingSlug = slug;
     const from = window.location.pathname + window.location.search;
-    goto(`/event/${slug}?from=${encodeURIComponent(from)}`);
+    try {
+      await goto(`/event/${slug}?from=${encodeURIComponent(from)}`);
+    } finally {
+      openingSlug = null;
+    }
   }
 
   function applyFilter(f) {
@@ -447,10 +455,15 @@
                 <Button
                   id="open-event-{event.slug}"
                   onclick={() => openEvent(event.slug)}
+                  disabled={Boolean(openingSlug)}
                   class="card-view-btn gap-1.5 text-xs px-3 py-1.5 h-auto"
                 >
                   View
-                  <ArrowRight size={13} />
+                  {#if openingSlug === event.slug}
+                    <LoaderCircle size={13} class="animate-spin" />
+                  {:else}
+                    <ArrowRight size={13} />
+                  {/if}
                 </Button>
               </div>
             </div>

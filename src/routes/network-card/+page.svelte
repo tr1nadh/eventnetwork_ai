@@ -25,10 +25,14 @@
   let saving = false;
   let signingOut = false;
   let qrDataUrl = '';
-  let qrExpiresAt = null;
+  let qrExpiresAt = 0;
+  let qrSecondsLeft = 0;
+  let qrCountdownInterval;
   let generatingQr = false;
   let nativeQrInput;
   let scanningQr = false;
+  $: if (browser) syncQrCountdown(sharing, qrExpiresAt);
+  $: qrCountdown = `${Math.floor(qrSecondsLeft / 60)}:${String(qrSecondsLeft % 60).padStart(2, '0')}`;
   $: settingsName = $userStore?.name ?? data.user?.user_metadata?.full_name ?? data.user?.user_metadata?.name ?? data.user?.user_metadata?.display_name ?? data.user?.email?.split('@')[0] ?? 'Account';
   let liveScannerOpen = false;
   let liveScannerStarting = false;
@@ -143,7 +147,7 @@
       const url = `${window.location.origin}/network-card/scan?token=${encodeURIComponent(body.token)}`;
       const { default: QRCode } = await import("qrcode");
       qrDataUrl = await QRCode.toDataURL(url, { width: 512, margin: 2, errorCorrectionLevel: 'H', color: { dark: '#000000', light: '#ffffff' } });
-      qrExpiresAt = body.expiresAt;
+      qrExpiresAt = Date.parse(body.expiresAt);
       sharing = true;
     } catch (error) {
       toast.error(error.message ?? 'Could not create a temporary QR code.');
@@ -261,7 +265,23 @@
       await loadCard();
     }
   }
-  onDestroy(stopLiveScanner);
+  function syncQrCountdown(isSharing, expiresAt) {
+    clearInterval(qrCountdownInterval);
+    if (!isSharing) return;
+
+    function updateCountdown() {
+      qrSecondsLeft = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+      if (!qrSecondsLeft) clearInterval(qrCountdownInterval);
+    }
+
+    updateCountdown();
+    if (qrSecondsLeft > 0) qrCountdownInterval = setInterval(updateCountdown, 1000);
+  }
+
+  onDestroy(() => {
+    clearInterval(qrCountdownInterval);
+    stopLiveScanner();
+  });
 </script>
 
 <svelte:head><title>Network Card | Evenai</title></svelte:head>
@@ -281,23 +301,22 @@
     </div>
   {/if}
   <main class="workspace-page workspace-form relative {sharing ? 'z-[110] pointer-events-none' : 'z-20'}">
-    <h1 class="workspace-title mb-6">Network Card</h1>
+    <h1 class="sr-only">Network Card</h1>
     {#if loading}
       <p class="sr-only" role="status">Loading network card</p>
-      <div class="workspace-panel max-w-xl animate-pulse space-y-5 p-6 motion-reduce:animate-none sm:p-10" aria-hidden="true">
-        <div class="size-11 rounded-2xl bg-white/10"></div>
+      <div class="workspace-panel max-w-xl animate-pulse space-y-5 p-6 motion-reduce:animate-none sm:p-10 lg:mx-auto" aria-hidden="true">
         <div class="h-7 w-1/2 rounded bg-white/10"></div>
         <div class="h-3 w-4/5 rounded bg-white/5"></div>
         <div class="h-3 w-3/5 rounded bg-white/5"></div>
         <div class="h-9 w-28 rounded-xl bg-white/10"></div>
       </div>
     {:else if loadError}
-      <div class="workspace-panel max-w-xl p-6">
+      <div class="workspace-panel max-w-xl p-6 lg:mx-auto">
         <p role="alert" class="text-sm text-ink-300">{loadError}</p>
         <Button variant="outline" class="mt-4" onclick={loadCard}>Try again</Button>
       </div>
     {:else}
-      <div class="w-full max-w-xl">
+      <div class="w-full max-w-xl lg:mx-auto">
         <section class:share-active={sharing} class="network-card workspace-panel relative p-6 sm:p-10 {sharing ? 'pointer-events-auto' : ''}">
           {#if editing}
             <div class="space-y-4">
@@ -307,10 +326,37 @@
               <div class="flex gap-3"><Button class="gap-2" disabled={saving} onclick={saveCard}>{#if saving}<LoaderCircle size={16} class="animate-spin" /> Saving…{:else}<Save size={16} /> Save{/if}</Button><Button variant="outline" class="border-white/10" disabled={saving} onclick={() => editing = false}>Cancel</Button></div>
             </div>
           {:else}
-            <div class="flex items-start justify-between gap-4"><span class="flex size-11 items-center justify-center rounded-2xl bg-white/8 text-lg font-black text-white">{settingsName.slice(0, 1).toUpperCase()}</span></div>
-            <h2 class="mt-4 break-words text-3xl font-semibold tracking-tight">{settingsName}</h2>
-            {#if card.id}<div class="mt-9 space-y-7 text-sm leading-7 sm:text-base"><div><p class="text-xs font-bold uppercase tracking-wider text-ink-400">What I do</p><p class="mt-2 text-ink-200">{card.what_i_do}</p></div><div><p class="text-xs font-bold uppercase tracking-wider text-ink-400">About me</p><p class="mt-2 text-ink-300">{card.about_me}</p></div></div>{:else}<p class="mt-4 text-sm leading-6 text-ink-400">Add what you do and a little about yourself to share your card with other attendees.</p>{/if}
-            {#if sharing}<div class="mt-7 border-t border-white/10 pt-6"><img class="qr-code mx-auto" src={qrDataUrl} alt="Temporary Network Card QR code" /><p class="mt-3 text-center text-xs text-ink-400">Scan to connect and mark both of you as met{#if qrExpiresAt} · Expires at {new Date(qrExpiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}{/if}</p></div>{/if}
+            <h2 class="break-words text-3xl font-semibold tracking-tight">{settingsName}</h2>
+            {#if card.id}
+              <div class="mt-9 space-y-7 text-sm leading-7 sm:text-base">
+                <div>
+                  <h3 class="text-sm font-bold uppercase tracking-wider text-primary">What I do</h3>
+                  <p class="mt-2 text-ink-200">{card.what_i_do}</p>
+                </div>
+                <div>
+                  <h3 class="text-sm font-bold uppercase tracking-wider text-primary">About me</h3>
+                  <p class="mt-2 text-ink-300">{card.about_me}</p>
+                </div>
+              </div>
+            {:else}
+              <p class="mt-4 text-sm leading-6 text-ink-400">Add what you do and a little about yourself to share your card with other attendees.</p>
+            {/if}
+            {#if sharing}
+              <div class="mt-7 grid justify-items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-4 text-center sm:p-6">
+                <h3 class="text-base font-semibold text-white">Scan QR to connect and chat instantly</h3>
+                {#if qrSecondsLeft > 0}
+                  <img class="qr-code" src={qrDataUrl} alt="Temporary Network Card QR code" />
+                  <p role="timer" class="rounded-full bg-primary/10 px-3 py-1.5 text-sm text-ink-200">
+                    QR code expires in <span class="font-semibold tabular-nums text-primary">{qrCountdown}</span>
+                  </p>
+                {:else}
+                  <p role="status" class="text-sm text-ink-200">QR code expired.</p>
+                  <Button class="gap-2" disabled={generatingQr} onclick={startSharing}>
+                    {#if generatingQr}<LoaderCircle size={16} class="animate-spin" /> Creating…{:else}Generate new QR code{/if}
+                  </Button>
+                {/if}
+              </div>
+            {/if}
           {/if}
         </section>
         {#if !editing}<div class="card-actions relative mt-4 flex flex-wrap gap-2 pointer-events-auto">{#if sharing}<Button variant="outline" class="gap-2 border-white/10" onclick={() => sharing = false}><X size={16} /> Close</Button>{:else}{#if card.id}<Button class="gap-2" onclick={startSharing} disabled={generatingQr}>{#if generatingQr}<LoaderCircle size={16} class="animate-spin" /> Creating…{:else}<Share2 size={16} /> Share{/if}</Button>{/if}<Button variant="outline" class="gap-2 border-white/10" onclick={startLiveScanner} disabled={scanningQr}>{#if scanningQr}<LoaderCircle size={16} class="animate-spin" /> Scanning…{:else}<Camera size={16} /> Scan{/if}</Button><Button variant={card.id ? "outline" : "default"} class="gap-2" onclick={startEditing}><Edit3 size={16} /> {card.id ? "Edit" : "Set up card"}</Button>{/if}</div>{/if}

@@ -112,16 +112,21 @@ test('All requires all three answers, while the registration roster keeps every 
   assert.deepEqual(await attendeeIds(''), ids.sort());
 });
 
-test('host roster recovers auth emails and identifies saved networking profiles', async () => {
+test('host roster batches auth emails and tolerates missing addresses and batch failures', async () => {
   const rows = {
     events: { id: 'event', created_by: 'host', is_public: true }, connections: [], users: [],
     event_participants: [{ user_id: 'member', status: 'joined' }, { user_id: 'pending', status: 'requested' }],
     network_profiles: [{ ...viewer, user_id: 'member' }]
   };
   let batchLookups = 0;
+  let emailResult = { data: { member: 'member@example.test' } };
   globalThis.matchTest.admin = {
-    rpc: async () => { batchLookups++; return { error: { code: 'PGRST202' } }; },
-    auth: { admin: { getUserById: async id => ({ data: { user: { email: id + '@example.test' } } }) } },
+    rpc: async (name, { user_ids }) => {
+      assert.equal(name, 'attendee_auth_emails');
+      assert.deepEqual([...user_ids].sort(), ['host', 'member', 'pending']);
+      batchLookups++;
+      return emailResult;
+    },
     from(table) {
       return { data: rows[table], select(fields) {
         if (table === 'network_profiles' && fields.includes('is_dummy')) {
@@ -138,13 +143,16 @@ test('host roster recovers auth emails and identifies saved networking profiles'
   assert.equal(member.email, 'member@example.test');
   assert.equal(member.has_network_profile, true);
   const pending = host.attendees.find(person => person.user_id === 'pending');
-  assert.equal(pending.email, 'pending@example.test');
+  assert.equal(pending.email, null);
   assert.equal(pending.has_network_profile, false);
-  const joined = await (await listAttendees({ url: new URL('http://local/?event_id=event&status=joined'), locals: { user: { id: 'host' } } })).json();
-  assert.equal(joined.attendees.find(person => person.user_id === 'member').email, 'member@example.test');
   assert.equal(batchLookups, 1);
+  emailResult = { error: { code: 'PGRST202' } };
+  const unavailable = await (await listAttendees({ url, locals: { user: { id: 'host' } } })).json();
+  assert.equal(unavailable.attendees.length, 3);
+  assert.ok(unavailable.attendees.every(person => person.email === null));
   const guest = await (await listAttendees({ url, locals: {} })).json();
   assert.ok(guest.attendees.every(person => !('email' in person)));
+  assert.equal(batchLookups, 2);
 });
 
 test('a missing explanation falls back only for that attendee', async () => {

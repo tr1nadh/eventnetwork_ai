@@ -7,27 +7,13 @@ import { demoEvent, demoAttendees } from '$lib/demo';
 
 const UUID_REGEX = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
-let retryBatchEmailLookupAt = 0;
-
 async function loadRosterEmails(admin, userIds) {
-  let emails = {};
-  if (Date.now() >= retryBatchEmailLookupAt) {
-    const { data, error } = await admin.rpc('attendee_auth_emails', { user_ids: userIds });
-    if (error?.code === 'PGRST202') {
-      retryBatchEmailLookupAt = Date.now() + 5 * 60_000;
-    } else if (error) {
-      console.warn('Batch attendee email lookup failed:', error.code);
-    }
-    emails = data ?? {};
+  const { data, error } = await admin.rpc('attendee_auth_emails', { user_ids: userIds });
+  if (error) {
+    console.warn('Batch attendee email lookup failed:', error.code);
+    return {};
   }
-  const missing = userIds.filter(id => !emails[id]);
-  for (let start = 0; start < missing.length; start += 8) {
-    await Promise.all(missing.slice(start, start + 8).map(async id => {
-      const { data: account } = await admin.auth.admin.getUserById(id);
-      if (account?.user?.email) emails[id] = account.user.email;
-    }));
-  }
-  return emails;
+  return data ?? {};
 }
 
 function demoRoster(q) {

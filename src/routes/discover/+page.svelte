@@ -29,7 +29,7 @@
   import { onMount, onDestroy } from "svelte";
   import Sidebar from "$lib/components/sidebar.svelte";
   import PageShell from "$lib/components/page-shell.svelte";
-  import { createSupabaseBrowserClient } from "$lib/supabase/client";
+  import { createSupabaseBrowserClient, startGoogleSignIn } from "$lib/supabase/client";
   import { Button } from "$lib/components/ui/button/index.js";
   import { Badge } from "$lib/components/ui/badge/index.js";
   import { Input } from "$lib/components/ui/input/index.js";
@@ -182,7 +182,22 @@
     });
   }
 
+  let sidebar;
+  let signingIn = false;
+  async function signIn(next = '/discover') {
+    if (signingIn) return;
+    signingIn = true;
+    try {
+      const { error } = await startGoogleSignIn(next);
+      if (error) throw error;
+    } catch {
+      signingIn = false;
+      toast.error('Could not start Google sign-in. Please try again.');
+    }
+  }
   onMount(() => {
+    const next = new URLSearchParams(window.location.search).get('next');
+    if (!data.user && next) sidebar.promptSignIn('this page', next);
     updatePillsScrollState();
     const timer = setTimeout(updatePillsScrollState, 150);
     window.addEventListener('resize', updatePillsScrollState);
@@ -543,6 +558,10 @@
   }
 
   async function openEvent(slug) {
+    if (!data.user) {
+      sidebar.promptSignIn('this event', `/event/${slug}?from=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+      return;
+    }
     if (openingSlug) return;
     openingSlug = slug;
     const from = window.location.pathname + window.location.search;
@@ -874,7 +893,7 @@
 </svelte:head>
 
 <PageShell>
-  <Sidebar user={data.user} {signingOut} onSignOut={signOut} />
+  <Sidebar bind:this={sidebar} {signingIn} onSignIn={signIn} user={data.user} {signingOut} onSignOut={signOut} />
 
   <main class="workspace-page event-collection">
     <!-- Page header -->

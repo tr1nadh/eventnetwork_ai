@@ -79,13 +79,20 @@
     return () => desktop.removeEventListener("change", closeOnDesktop);
   });
 
-  let networkCardSignInOpen = false;
+  let signInOpen = false;
+  let destinationLabel = '';
+  let destinationPath = '/discover';
+  export function promptSignIn(label, path) {
+    destinationLabel = label;
+    destinationPath = path;
+    signInOpen = true;
+  }
   function requiresSignIn(item) {
-    return !user && item.href === "/network-card";
+    return !user && item.href !== "/discover";
   }
   function navigateToItem(item) {
     if (requiresSignIn(item)) {
-      networkCardSignInOpen = true;
+      promptSignIn(item.label, item.href);
       return;
     }
     goto(item.href);
@@ -134,7 +141,7 @@
   <!-- ── Logo + Toggle row ── -->
   <div class="sidebar-logo" class:collapsed>
     {#if !collapsed}
-      <a href={user ? "/events" : "/"} class="logo-link" title="Home">
+      <a href={user ? "/events" : "/discover"} class="logo-link" title="Home">
         <div class="logo-icon">
           <Sparkles size={16} />
         </div>
@@ -163,7 +170,8 @@
       <button
         class="nav-item"
         class:active={item.active}
-        class:disabled={item.disabled}
+        class:locked={!user && item.href !== "/discover"}
+      class:disabled={item.disabled}
         disabled={item.disabled}
         aria-disabled={item.disabled ? "true" : undefined}
         tabindex={item.disabled ? -1 : 0}
@@ -175,7 +183,7 @@
           navigateToItem(item);
         }}
         title={item.disabled ? `${item.label} (Disabled)` : (collapsed ? item.label : undefined)}
-        aria-label={item.disabled ? `${item.label} (Disabled)` : item.label}
+        aria-label={!user && item.href !== "/discover" ? `${item.label} (sign in required)` : item.label}
         aria-current={item.active ? "page" : undefined}
       >
         <span class="nav-icon"
@@ -275,6 +283,7 @@
     <button
       class="mobile-item"
       class:active={item.active}
+      class:locked={!user && item.href !== "/discover"}
       class:disabled={item.disabled}
       aria-current={item.active ? "page" : undefined}
       disabled={item.disabled}
@@ -288,7 +297,7 @@
         navigateToItem(item);
       }}
       title={item.disabled ? `${item.label} (Disabled)` : undefined}
-      aria-label={item.disabled ? `${item.label} (Disabled)` : item.label}
+      aria-label={!user && item.href !== "/discover" ? `${item.label} (sign in required)` : item.label}
     >
       <svelte:component this={item.icon} size={20} />
       <span>{item.label}</span>
@@ -336,20 +345,21 @@
   {/if}
 </nav>
 
-<Dialog.Root bind:open={networkCardSignInOpen}>
+<Dialog.Root bind:open={signInOpen}>
   <Dialog.Content showCloseButton={false} class="sm:max-w-md bg-ink-950 text-white border-white/10">
     <Dialog.Header>
-      <Dialog.Title>Sign in to view your Network Card</Dialog.Title>
-      <Dialog.Description>Your Network Card is available after you sign in.</Dialog.Description>
+      <Dialog.Title>Sign in to view {destinationLabel}</Dialog.Title>
+      <Dialog.Description>Continue with Google to access {destinationLabel}.</Dialog.Description>
     </Dialog.Header>
-    <Button disabled={signingIn} onclick={() => onSignIn?.()}>
+    <Button disabled={signingIn} onclick={() => onSignIn?.(destinationPath)}>
       {signingIn ? "Opening Google…" : "Sign in with Google"}
     </Button>
-    <Button variant="ghost" onclick={() => (networkCardSignInOpen = false)}>Later</Button>
+    <Button variant="ghost" onclick={() => (signInOpen = false)}>Later</Button>
   </Dialog.Content>
 </Dialog.Root>
 
 <style>
+  .nav-item.locked, .mobile-item.locked { opacity: .65; }
   /* ── Root ── */
   .sidebar-root {
     position: fixed;

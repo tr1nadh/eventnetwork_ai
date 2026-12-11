@@ -176,6 +176,24 @@ test('the request hook uses verified claims for event listings and live auth for
   assert.equal(await request('/auth/callback'), null);
   assert.deepEqual(calls, ['claims', 'session', 'user']);
 });
+test('guest navigation keeps Discover open and redirects protected deep links', async () => {
+  authClient = { auth: {
+    getClaims: async () => ({ data: null }),
+    getSession: async () => ({ data: { session: null } })
+  } };
+  const visit = (id, path = id) => handle({
+    event: { route: { id }, url: new URL(path, 'http://local'), request: { method: 'GET' }, locals: {} },
+    resolve: () => 'allowed'
+  });
+  assert.equal(await visit('/discover'), 'allowed');
+  for (const path of ['/events', '/connections', '/network-card', '/settings', '/events/create']) {
+    await assert.rejects(visit(path), { status: 303, location: '/discover?next=' + encodeURIComponent(path) });
+  }
+  const eventPath = '/event/example?from=discover';
+  await assert.rejects(visit('/event/[slug]', eventPath), { status: 303, location: '/discover?next=' + encodeURIComponent(eventPath) });
+  await assert.rejects(visit('/'), { status: 303, location: '/discover' });
+});
+
 function jsonRequest(body) {
   return new Request('https://example.test', { method: 'POST', body: JSON.stringify(body) });
 }

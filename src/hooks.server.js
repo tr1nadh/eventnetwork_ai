@@ -1,3 +1,4 @@
+import { redirect } from '@sveltejs/kit';
 import { createSupabaseServerClient } from '$lib/supabase/server';
 
 export const handle = async ({ event, resolve }) => {
@@ -22,6 +23,12 @@ export const handle = async ({ event, resolve }) => {
     const { data: { session } } = await auth.getSession();
     const { data, error } = session ? await auth.getUser() : {};
     event.locals.user = error ? null : (data?.user ?? null);
+  }
+
+  const route = event.route.id;
+  if (!event.locals.user && route && route !== '/discover' && !route.startsWith('/auth/') && !route.startsWith('/api/')) {
+    const next = route === '/' ? event.url.searchParams.get('next') : event.url.pathname + event.url.search;
+    redirect(303, next ? '/discover?next=' + encodeURIComponent(next) : '/discover');
   }
 
   return resolve(event, {

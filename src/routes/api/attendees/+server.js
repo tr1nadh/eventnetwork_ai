@@ -7,8 +7,15 @@ import { demoEvent, demoAttendees } from '$lib/demo';
 
 const UUID_REGEX = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
+let retryEmailRpcAt = 0;
+
 async function loadRosterEmails(admin, userIds) {
+  if (Date.now() < retryEmailRpcAt) return null;
   const { data, error } = await admin.rpc('attendee_auth_emails', { user_ids: userIds });
+  if (error?.code === 'PGRST202') {
+    retryEmailRpcAt = Date.now() + 5 * 60_000;
+    return null;
+  }
   if (error) {
     console.warn('Batch attendee email lookup failed:', error.code);
     return {};
@@ -111,7 +118,7 @@ export async function GET({ url, locals }) {
       isOrganizer && statusFilter === 'all' ? profileQuery(fields) : selectNetworkProfiles(fields, profileQuery),
       admin
         .from('users')
-        .select('id, name, avatar_url')
+        .select(isOrganizer ? 'id, name, avatar_url, email' : 'id, name, avatar_url')
         .in('id', participantUserIds),
       user
         ? admin
@@ -187,7 +194,7 @@ export async function GET({ url, locals }) {
         is_dummy: Boolean(prof?.is_dummy),
         is_host: isHost,
         is_current_user: isCurrentUser,
-        email: isOrganizer ? attendeeEmails[userId] ?? null : undefined,
+        email: isOrganizer ? (attendeeEmails === null ? userRec?.email : attendeeEmails[userId]) ?? null : undefined,
         connectionStatus,
         connectionId
       };

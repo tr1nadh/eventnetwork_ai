@@ -114,7 +114,8 @@ test('All requires all three answers, while the registration roster keeps every 
 
 test('host roster batches auth emails and tolerates missing addresses and batch failures', async () => {
   const rows = {
-    events: { id: 'event', created_by: 'host', is_public: true }, connections: [], users: [],
+    events: { id: 'event', created_by: 'host', is_public: true }, connections: [],
+    users: [{ id: 'member', email: 'saved@example.test' }],
     event_participants: [{ user_id: 'member', status: 'joined' }, { user_id: 'pending', status: 'requested' }],
     network_profiles: [{ ...viewer, user_id: 'member' }]
   };
@@ -149,7 +150,10 @@ test('host roster batches auth emails and tolerates missing addresses and batch 
   emailResult = { error: { code: 'PGRST202' } };
   const unavailable = await (await listAttendees({ url, locals: { user: { id: 'host' } } })).json();
   assert.equal(unavailable.attendees.length, 3);
-  assert.ok(unavailable.attendees.every(person => person.email === null));
+  assert.equal(unavailable.attendees.find(person => person.user_id === 'member').email, 'saved@example.test');
+  assert.equal(unavailable.attendees.find(person => person.user_id === 'pending').email, null);
+  await listAttendees({ url, locals: { user: { id: 'host' } } });
+  assert.equal(batchLookups, 2);
   const guest = await (await listAttendees({ url, locals: {} })).json();
   assert.ok(guest.attendees.every(person => !('email' in person)));
   assert.equal(batchLookups, 2);

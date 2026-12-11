@@ -3,8 +3,8 @@
   export let items;
   export let now;
   export let formatTime;
-  export let onLocation;
-  export let venueEnabled;
+  export let onLocation = undefined;
+  export let venueEnabled = false;
 </script>
 
 <section class="space-y-5" aria-label="Event schedule">
@@ -33,10 +33,12 @@
                 <p class="text-sm text-ink-400">{item.speaker_name}{#if item.speaker_role}<span class="block text-xs">{item.speaker_role}</span>{/if}</p>
               </div>
             {/if}
-            {#if item.location}
+            {#if item.location && onLocation}
               <button type="button" onclick={() => onLocation(item.location)} title={venueEnabled ? 'View on venue map' : item.location} class="inline-flex items-center gap-1.5 text-sm text-ink-300 hover:text-amber-300">
                 <MapPin size={14} />{item.location}
               </button>
+            {:else if item.location}
+              <p class="flex items-center gap-1.5 text-sm text-ink-300"><MapPin size={14} />{item.location}</p>
             {/if}
             {#if item.category}<p class="text-xs text-ink-500">{item.category}</p>{/if}
           </div>

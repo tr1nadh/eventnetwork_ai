@@ -25,11 +25,6 @@
   <title>Authenticating… | Evenai</title>
 </svelte:head>
 
-<!--
-  Full-screen overlay that blocks all interaction while auth initialises.
-  Only rendered after a successful Google OAuth callback (i.e. there is a
-  ?code= param in the URL and +page.server.js returned successfully).
--->
 <div class="overlay" aria-live="polite" aria-busy={phase === "loading"}>
 
   <div class="card">

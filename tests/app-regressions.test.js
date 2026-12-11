@@ -73,6 +73,30 @@ after(async () => {
 });
 
 const user = { id: 'organizer' };
+
+test('OAuth completion reloads without repeating the code exchange', async () => {
+  const { GET } = await vite.ssrLoadModule('/src/routes/auth/callback/+server.js');
+  const { load } = await vite.ssrLoadModule('/src/routes/auth/complete/+page.server.js');
+  let exchanges = 0;
+  const locals = { user, supabase: { auth: { async exchangeCodeForSession(code) {
+    exchanges++;
+    assert.equal(code, 'single-use-code');
+    return { data: { user } };
+  } } } };
+  const response = await GET({ url: new URL('http://local/auth/callback?code=single-use-code&next=/network-card'), locals });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.doesNotMatch(html, /single-use-code/);
+  const url = new URL(html.match(/href="([^"]+)"/)[1], 'http://local');
+  assert.equal(url.pathname, '/auth/complete');
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(load({ url, locals }), { next: '/network-card', exchangeOk: true });
+  }
+  assert.equal(exchanges, 1);
+  assert.equal(load({ url, locals: {} }).exchangeOk, false);
+  url.searchParams.set('failed', '1');
+  assert.equal(load({ url, locals }).exchangeOk, false);
+});
 const demoSlug = 'hacknight-delhi-2026';
 
 test('the expanded desktop sidebar shows the same full account name as the mobile menu', () => {

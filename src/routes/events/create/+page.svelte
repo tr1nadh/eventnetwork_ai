@@ -1,5 +1,6 @@
 <script>
   import { endTimeOnSameDay, oneHourAfter } from "$lib/event-datetime";
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import {
     ArrowLeft,
@@ -278,6 +279,52 @@
   );
   $: isTimeInvalid = isStartInPast || isEndBeforeStart;
 
+  let activeStep = 'general';
+  let visited = new Set();
+  let progressNav;
+  $: steps = [
+    { id: 'general', label: 'General', complete: Boolean(name.trim() && resolvedSlug) },
+    { id: 'schedule', label: 'Date & Time', complete: Boolean(startTimeIso && endTimeIso && !isTimeInvalid) },
+    ...(eventFormat !== 'offline' ? [{ id: 'meeting', label: 'Online Meeting', complete: visited.has('meeting') || Boolean(eventMeetingUrl.trim()) }] : []),
+    ...(eventFormat !== 'online' ? [{ id: 'venue', label: 'Location & Venue', complete: visited.has('venue') || Boolean(location.trim() || googleMapUrl.trim()) }] : []),
+    { id: 'options', label: 'Options', complete: isMaxAttendeesValid }
+  ];
+  $: activeIndex = Math.max(0, steps.findIndex(step => step.id === activeStep));
+
+  function updateActiveStep() {
+    const mobile = window.matchMedia('(max-width: 1023px)').matches;
+    const top = mobile ? progressNav.offsetHeight + 24 : 36;
+    let current = steps[0].id;
+    for (const step of steps) {
+      const heading = document.getElementById(step.id);
+      if (heading && heading.getBoundingClientRect().top <= top) current = step.id;
+    }
+    if (window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
+      current = steps[steps.length - 1].id;
+    }
+    activeStep = current;
+    if (!visited.has(current)) visited = new Set([...visited, current]);
+  }
+
+  onMount(() => {
+    let frame;
+    function scheduleUpdate() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(updateActiveStep);
+    }
+    const observer = new ResizeObserver(scheduleUpdate);
+    observer.observe(progressNav.parentElement);
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate);
+    scheduleUpdate();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+    };
+  });
+
   let creatingEvent = false;
   let createError = null;
 
@@ -384,7 +431,7 @@
 <PageShell>
   <Sidebar user={data.user} {signingOut} onSignOut={signOut} />
 
-  <main class="workspace-page workspace-form space-y-6">
+  <main class="workspace-page space-y-6">
     <!-- Header -->
     <div class="flex items-center justify-between">
       <div>
@@ -402,6 +449,32 @@
       </Button>
     </div>
 
+    <div class="grid items-start gap-4 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-8">
+      <nav bind:this={progressNav} aria-label="Event form progress" class="sticky top-0 z-10 self-start bg-background py-3 lg:top-6 lg:py-0">
+        <ol class="hidden lg:block">
+          {#each steps as step, index (step.id)}
+            {@const current = index === activeIndex}
+            <li class="relative pb-2 last:pb-0">
+              {#if index < steps.length - 1}<span aria-hidden="true" class="absolute bottom-0 left-4 top-7 w-px bg-white/15"></span>{/if}
+              <a href={'#' + step.id} aria-current={current ? 'step' : undefined}
+                class="relative flex min-h-11 items-center gap-3 rounded-lg text-sm font-medium hover:text-white focus-visible:outline-primary {current ? 'text-white' : 'text-ink-400'}">
+                <span aria-hidden="true" class="grid size-8 shrink-0 place-items-center rounded-full border {current ? 'border-primary bg-primary font-bold text-black' : step.complete ? 'border-primary/40 bg-card text-primary' : 'border-white/15 bg-card text-ink-400'}">
+                  {#if step.complete && !current}<Check size={16} />{:else}{index + 1}{/if}
+                </span>
+                {step.label}{#if step.complete}<span class="sr-only"> (complete)</span>{/if}
+              </a>
+            </li>
+          {/each}
+        </ol>
+        <div class="space-y-2 lg:hidden">
+          <div class="flex justify-between gap-3 text-sm">
+            <span class="text-ink-400">Step {activeIndex + 1} of {steps.length}</span>
+            <span class="font-semibold text-white">{steps[activeIndex].label}</span>
+          </div>
+          <progress aria-label="Current form step" value={activeIndex + 1} max={steps.length} class="step-progress"></progress>
+        </div>
+      </nav>
+
     <!-- Create Form Card -->
     <div class="workspace-panel p-4 sm:p-8 space-y-8">
 
@@ -410,7 +483,7 @@
           <FolderPlus size={17} class="text-amber-400" />
         </div>
         <div>
-          <h2 class="text-base font-bold text-white">General</h2>
+          <h2 id="general" tabindex="-1" class="step-heading text-base font-bold text-white">General</h2>
           <p class="text-xs text-ink-500">Basic information about your event.</p>
         </div>
       </div>
@@ -503,7 +576,7 @@
       <!-- Custom Date & Time Controls -->
       <div class="space-y-4 border-t border-white/6 pt-4">
         <div>
-          <h3 class="text-sm font-bold text-white mb-0.5">Date & Time</h3>
+          <h3 id="schedule" tabindex="-1" class="step-heading text-sm font-bold text-white mb-0.5">Date & Time</h3>
           <p class="text-xs text-ink-500">Set event start and end schedule.</p>
         </div>
 
@@ -617,7 +690,7 @@
       {#if eventFormat === 'online' || eventFormat === 'hybrid'}
         <div class="space-y-4 pt-2 border-t border-white/6">
           <div>
-            <h3 class="text-sm font-bold text-white mb-0.5">Online Meeting</h3>
+            <h3 id="meeting" tabindex="-1" class="step-heading text-sm font-bold text-white mb-0.5">Online Meeting</h3>
             <p class="text-xs text-ink-500">Virtual meeting details for online and hybrid events.</p>
           </div>
           <div class="space-y-2">
@@ -637,7 +710,7 @@
       {#if eventFormat !== 'online'}
         <div class="space-y-4 pt-2 border-t border-white/6">
           <div>
-            <h3 class="text-sm font-bold text-white mb-0.5">Location & Venue</h3>
+            <h3 id="venue" tabindex="-1" class="step-heading text-sm font-bold text-white mb-0.5">Location & Venue</h3>
             <p class="text-xs text-ink-500">Venue details for offline and hybrid events.</p>
           </div>
           <div class="space-y-2">
@@ -666,7 +739,7 @@
 
       <!-- Options -->
       <div class="space-y-4 pt-2 border-t border-white/6">
-        <h3 class="text-sm font-bold text-white">Options</h3>
+        <h3 id="options" tabindex="-1" class="step-heading text-sm font-bold text-white">Options</h3>
 
         <!-- Discovery visibility -->
         <div class="flex items-center justify-between gap-4 p-4 rounded-xl bg-white/3 border border-white/6">
@@ -824,6 +897,8 @@
 
     </div>
 
+    </div>
+
     <!-- Theme Calendar Popover Modal -->
     {#if activeDatePicker}
       <div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
@@ -969,3 +1044,12 @@
 
   </main>
 </PageShell>
+
+<style>
+  .step-heading { scroll-margin-top: 5rem; }
+  .step-progress { display: block; width: 100%; height: 0.25rem; appearance: none; border: 0; border-radius: 1rem; overflow: hidden; background: var(--muted); color: var(--primary); }
+  .step-progress::-webkit-progress-bar { background: var(--muted); }
+  .step-progress::-webkit-progress-value { background: var(--primary); }
+  .step-progress::-moz-progress-bar { background: var(--primary); }
+  @media (min-width: 1024px) { .step-heading { scroll-margin-top: 2rem; } }
+</style>

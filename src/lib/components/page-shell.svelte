@@ -15,7 +15,7 @@
     min-height: 100dvh;
     background: var(--background);
     color: var(--foreground);
-    padding-top: clamp(1.5rem, 3vw, 2.75rem);
+    padding-top: clamp(1.25rem, 3vw, 2.75rem);
   }
   .full-height { padding-top: 0; }
   @media (min-width: 768px) {
@@ -26,6 +26,6 @@
     .with-sidebar.full-height { padding-bottom: 0; }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .with-sidebar { transition: padding-left 300ms ease; }
+    .with-sidebar { transition: padding-left 180ms ease; }
   }
 </style>

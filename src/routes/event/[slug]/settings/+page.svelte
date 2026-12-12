@@ -1,4 +1,5 @@
 <script>
+  import ModalSurface from '$lib/components/modal-surface.svelte';
   import { endTimeOnSameDay, oneHourAfter } from "$lib/event-datetime";
   import { onMount, onDestroy } from 'svelte';
   import { goto, beforeNavigate } from '$app/navigation';
@@ -624,7 +625,7 @@
 
       <div class="border-b border-white/8 pb-4 mb-2">
         <h2 class="text-base font-bold text-white">General</h2>
-        <p class="text-xs text-ink-500 mt-0.5">Basic information about your event.</p>
+        <p class="text-[13px] leading-5 text-ink-400 mt-0.5">Basic information about your event.</p>
       </div>
 
       <!-- Name -->
@@ -652,7 +653,7 @@
 
       <!-- Slug -->
       <div class="space-y-2">
-        <Label for="event-slug" class="text-sm font-medium text-ink-200">Slug (URL ID)</Label>
+        <Label for="event-slug" class="text-sm font-medium text-ink-200">Event link</Label>
         <div class="flex items-center gap-2">
           <span class="text-xs text-ink-500 shrink-0">/event/</span>
           <Input
@@ -681,7 +682,7 @@
 
       {#if false}
 <div class="space-y-4 border-t border-white/6 pt-5">
-        <div><h3 class="text-sm font-bold text-white">Event images</h3><p class="text-xs text-ink-500 mt-0.5">Square logo and optional 16:9 banner.</p></div>
+        <div><h3 class="text-sm font-bold text-white">Event images</h3><p class="text-[13px] leading-5 text-ink-400 mt-0.5">Square logo and optional 16:9 banner.</p></div>
         <div class="grid gap-4 sm:grid-cols-[160px_1fr]">
           <div class="space-y-2">
             <label class="block cursor-pointer rounded-xl border border-dashed border-amber-400/30 bg-white/3 p-3 text-center hover:bg-white/5 {isEventEnded ? 'pointer-events-none opacity-50' : ''}">
@@ -704,11 +705,12 @@
 <!-- Format -->
       <div class="space-y-2">
         <Label class="text-sm font-medium text-ink-200">Event Format</Label>
-        <div class="grid grid-cols-3 gap-2">
+        <div role="group" aria-label="Event format" class="grid grid-cols-3 gap-2">
           {#each ['online', 'offline', 'hybrid'] as fmt}
             <button
               type="button"
               disabled={isEventEnded}
+              aria-pressed={eventFormat === fmt}
               onclick={() => (eventFormat = fmt)}
               class="py-2.5 rounded-xl border text-sm font-semibold capitalize transition-all {eventFormat === fmt
                 ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
@@ -723,31 +725,31 @@
       <!-- Custom Date & Time Controls -->
       <div class="space-y-4 border-t border-white/6 pt-4">
         <div>
-          <h3 class="text-sm font-bold text-white mb-0.5">Date & Time</h3>
-          <p class="text-xs text-ink-500">Set event start and end schedule.</p>
+          <h3 class="text-base font-semibold text-white mb-1">Date & Time</h3>
+          <p class="text-xs text-ink-500">Times use your local time zone.</p>
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-2">
+        <div class="schedule-fields">
           <!-- Start Date & Time -->
-          <div class="p-4 rounded-xl bg-white/3 border border-white/6 space-y-3 {isEventLive || isEventEnded ? 'opacity-60' : ''}">
+          <div class="p-3 sm:p-4 rounded-xl bg-white/3 space-y-3 {isEventLive || isEventEnded ? 'opacity-60' : ''}">
             <div class="flex items-center justify-between">
-              <Label class="text-xs font-semibold uppercase tracking-widest text-amber-400 flex items-center gap-1.5">
-                <CalendarClock size={14} /> Start Schedule
+              <Label class="text-sm font-semibold text-primary flex items-center gap-1.5">
+                <CalendarClock size={14} /> Start
                 {#if isEventLive}
                   <span class="text-[10px] text-amber-400 font-bold ml-1">(Locked - Live)</span>
                 {/if}
               </Label>
               {#if !isEventLive && !isEventEnded}
                 <div class="flex gap-1.5 text-[11px]">
-                  <button type="button" onclick={() => setStartDateQuick('today')} class="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-amber-300 transition-colors">Today</button>
-                  <button type="button" onclick={() => setStartDateQuick('tomorrow')} class="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-amber-300 transition-colors">Tomorrow</button>
+                  <button type="button" onclick={() => setStartDateQuick('today')} class="min-h-8 px-2 rounded-md bg-white/5 hover:bg-white/10 text-amber-300 transition-colors">Today</button>
+                  <button type="button" onclick={() => setStartDateQuick('tomorrow')} class="min-h-8 px-2 rounded-md bg-white/5 hover:bg-white/10 text-amber-300 transition-colors">Tomorrow</button>
                 </div>
               {/if}
             </div>
 
             <!-- Custom Date Button -->
             <div>
-              <span class="text-[11px] text-ink-500 block mb-1">Start Date</span>
+              <span class="text-xs text-ink-400 block mb-1.5">Start Date</span>
               <button
                 type="button"
                 disabled={isEventLive || isEventEnded}
@@ -766,7 +768,7 @@
 
             <!-- Custom Clock Time Button -->
             <div>
-              <span class="text-[11px] text-ink-500 block mb-1">Start Time</span>
+              <span class="text-xs text-ink-400 block mb-1.5">Start Time</span>
               <button
                 type="button"
                 disabled={isEventLive || isEventEnded}
@@ -785,22 +787,22 @@
           </div>
 
           <!-- End Date & Time -->
-          <div class="p-4 rounded-xl bg-white/3 border border-white/6 space-y-3">
+          <div class="p-3 sm:p-4 rounded-xl bg-white/3 space-y-3">
             <div class="flex items-center justify-between">
-              <Label class="text-xs font-semibold uppercase tracking-widest text-amber-400 flex items-center gap-1.5">
-                <CalendarClock size={14} /> End Schedule
+              <Label class="text-sm font-semibold text-primary flex items-center gap-1.5">
+                <CalendarClock size={14} /> End
               </Label>
               {#if !isEventEnded}
                 <div class="flex gap-1.5 text-[11px]">
-                  <button type="button" onclick={() => setEndDateQuick('sameday')} class="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-amber-300 transition-colors">Same Day</button>
-                  <button type="button" onclick={() => setEndDateQuick('nextday')} class="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-amber-300 transition-colors">Next Day</button>
+                  <button type="button" onclick={() => setEndDateQuick('sameday')} class="min-h-8 px-2 rounded-md bg-white/5 hover:bg-white/10 text-amber-300 transition-colors">Same Day</button>
+                  <button type="button" onclick={() => setEndDateQuick('nextday')} class="min-h-8 px-2 rounded-md bg-white/5 hover:bg-white/10 text-amber-300 transition-colors">Next Day</button>
                 </div>
               {/if}
             </div>
 
             <!-- Custom Date Button -->
             <div>
-              <span class="text-[11px] text-ink-500 block mb-1">End Date</span>
+              <span class="text-xs text-ink-400 block mb-1.5">End Date</span>
               <button
                 type="button"
                 disabled={isEventEnded}
@@ -819,7 +821,7 @@
 
             <!-- Custom Clock Time Button -->
             <div>
-              <span class="text-[11px] text-ink-500 block mb-1">End Time</span>
+              <span class="text-xs text-ink-400 block mb-1.5">End Time</span>
               <button
                 type="button"
                 disabled={isEventEnded}
@@ -854,9 +856,9 @@
 
       <!-- Meeting Link (online/hybrid only) -->
       {#if eventFormat === 'online' || eventFormat === 'hybrid'}
-        <div class="space-y-4 pt-2 border-t border-white/6">
+        <div class="space-y-4 pt-6 border-t border-white/10">
           <div>
-            <h3 class="text-sm font-bold text-white mb-0.5">Online Meeting</h3>
+            <h3 class="text-base font-semibold text-white mb-1">Online Meeting</h3>
             <p class="text-xs text-ink-500">Virtual meeting details for online and hybrid events.</p>
           </div>
           <div class="space-y-2">
@@ -875,9 +877,9 @@
 
       <!-- Location & Venue Map (offline/hybrid only) -->
       {#if eventFormat !== 'online'}
-        <div class="space-y-4 pt-2 border-t border-white/6">
+        <div class="space-y-4 pt-6 border-t border-white/10">
           <div>
-            <h3 class="text-sm font-bold text-white mb-0.5">Location & Venue</h3>
+            <h3 class="text-base font-semibold text-white mb-1">Location & Venue</h3>
             <p class="text-xs text-ink-500">Venue details for offline and hybrid events.</p>
           </div>
           <div class="space-y-2">
@@ -907,7 +909,7 @@
       {/if}
 
       <!-- Options -->
-      <div class="space-y-4 pt-2 border-t border-white/6">
+      <div class="space-y-4 pt-6 border-t border-white/10">
         <h3 class="text-sm font-bold text-white">Options</h3>
 
         <!-- Discovery visibility -->
@@ -916,14 +918,14 @@
             <Globe size={16} class="text-emerald-400 mt-0.5 shrink-0" />
             <div>
               <p class="text-sm font-semibold text-white">Show in discovery</p>
-              <p class="text-xs text-ink-500 mt-0.5">{isPublic ? 'Public — anyone can find this event on the discovery page.' : 'Private — this event will not appear on the discovery page.'}</p>
+              <p class="text-[13px] leading-5 text-ink-400 mt-0.5">{isPublic ? 'Public — anyone can find this event on the discovery page.' : 'Private — this event will not appear on the discovery page.'}</p>
             </div>
           </div>
           <button
             type="button"
             disabled={isEventEnded}
             onclick={() => (isPublic = !isPublic)}
-            class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {isPublic ? 'bg-emerald-500' : 'bg-white/10'} disabled:opacity-50"
+            class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {isPublic ? 'bg-primary' : 'bg-white/10'} disabled:opacity-50"
             role="switch"
             aria-checked={isPublic}
             aria-label="Show in discovery"
@@ -938,14 +940,14 @@
             <Lock size={16} class="text-amber-400 mt-0.5 shrink-0" />
             <div>
               <p class="text-sm font-semibold text-white">Allow joining after the event starts</p>
-              <p class="text-xs text-ink-500 mt-0.5">{allowJoinAfterStart ? 'Attendees can register while the event is live.' : 'Registration closes automatically when the event starts.'}</p>
+              <p class="text-[13px] leading-5 text-ink-400 mt-0.5">{allowJoinAfterStart ? 'Attendees can register while the event is live.' : 'Registration closes automatically when the event starts.'}</p>
             </div>
           </div>
           <button
             type="button"
             disabled={isEventEnded}
             onclick={() => (allowJoinAfterStart = !allowJoinAfterStart)}
-            class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {allowJoinAfterStart ? 'bg-amber-500' : 'bg-white/10'} disabled:opacity-50"
+            class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {allowJoinAfterStart ? 'bg-primary' : 'bg-white/10'} disabled:opacity-50"
             role="switch"
             aria-checked={allowJoinAfterStart}
             aria-label="Allow joining after the event starts"
@@ -958,9 +960,9 @@
           <div class="flex items-center justify-between gap-4">
             <div>
               <p class="text-sm font-semibold text-white">Attendee registration limit</p>
-              <p class="text-xs text-ink-500 mt-0.5">Stop registration once the maximum number of attendees is reached.</p>
+              <p class="text-[13px] leading-5 text-ink-400 mt-0.5">Stop registration once the maximum number of attendees is reached.</p>
             </div>
-            <button type="button" disabled={isEventEnded} onclick={() => (isAttendeesRegisterLimited = !isAttendeesRegisterLimited)} class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {isAttendeesRegisterLimited ? 'bg-rose-500' : 'bg-white/10'} disabled:opacity-50" role="switch" aria-checked={isAttendeesRegisterLimited} aria-label="Limit attendee registrations">
+            <button type="button" disabled={isEventEnded} onclick={() => (isAttendeesRegisterLimited = !isAttendeesRegisterLimited)} class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {isAttendeesRegisterLimited ? 'bg-primary' : 'bg-white/10'} disabled:opacity-50" role="switch" aria-checked={isAttendeesRegisterLimited} aria-label="Limit attendee registrations">
               <span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 {isAttendeesRegisterLimited ? 'translate-x-5' : 'translate-x-0'}"></span>
             </button>
           </div>
@@ -977,14 +979,14 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-violet-400 mt-0.5 shrink-0"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-4h14v4"/><path d="M12 12V8"/></svg>
             <div>
               <p class="text-sm font-semibold text-white">Enable Networking</p>
-              <p class="text-xs text-ink-500 mt-0.5">Show the Network tab with AI matches and connections.</p>
+              <p class="text-[13px] leading-5 text-ink-400 mt-0.5">Show the Network tab with AI matches and connections.</p>
             </div>
           </div>
           <button
             type="button"
             disabled={isEventEnded}
             onclick={() => (isNetworkEnabled = !isNetworkEnabled)}
-            class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {isNetworkEnabled ? 'bg-violet-500' : 'bg-white/10'} disabled:opacity-50"
+            class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {isNetworkEnabled ? 'bg-primary' : 'bg-white/10'} disabled:opacity-50"
             role="switch"
             aria-checked={isNetworkEnabled}
             aria-label="Enable Networking"
@@ -1001,14 +1003,14 @@
             <Megaphone size={16} class="text-rose-400 mt-0.5 shrink-0" />
             <div>
               <p class="text-sm font-semibold text-white">Enable Announcements</p>
-              <p class="text-xs text-ink-500 mt-0.5">Show the Announcements tab to broadcast updates to attendees.</p>
+              <p class="text-[13px] leading-5 text-ink-400 mt-0.5">Show the Announcements tab to broadcast updates to attendees.</p>
             </div>
           </div>
           <button
             type="button"
             disabled={isEventEnded}
             onclick={() => (isAnnouncementsEnabled = !isAnnouncementsEnabled)}
-            class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {isAnnouncementsEnabled ? 'bg-rose-500' : 'bg-white/10'} disabled:opacity-50"
+            class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {isAnnouncementsEnabled ? 'bg-primary' : 'bg-white/10'} disabled:opacity-50"
             role="switch"
             aria-checked={isAnnouncementsEnabled}
             aria-label="Enable Announcements"
@@ -1026,14 +1028,14 @@
               <MapPin size={16} class="text-cyan-400 mt-0.5 shrink-0" />
               <div>
                 <p class="text-sm font-semibold text-white">Enable Venue Map</p>
-                <p class="text-xs text-ink-500 mt-0.5">Show the interactive venue map tab to attendees.</p>
+                <p class="text-[13px] leading-5 text-ink-400 mt-0.5">Show the interactive venue map tab to attendees.</p>
               </div>
             </div>
             <button
               type="button"
               disabled={isEventEnded}
               onclick={() => (isVenueEnabled = !isVenueEnabled)}
-              class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {isVenueEnabled ? 'bg-cyan-500' : 'bg-white/10'} disabled:opacity-50"
+              class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {isVenueEnabled ? 'bg-primary' : 'bg-white/10'} disabled:opacity-50"
               role="switch"
               aria-checked={isVenueEnabled}
               aria-label="Enable Venue Map"
@@ -1051,14 +1053,14 @@
             <Lock size={16} class="text-amber-400 mt-0.5 shrink-0" />
             <div>
               <p class="text-sm font-semibold text-white">Approval Required</p>
-              <p class="text-xs text-ink-500 mt-0.5">New attendees must be approved before joining.</p>
+              <p class="text-[13px] leading-5 text-ink-400 mt-0.5">New attendees must be approved before joining.</p>
             </div>
           </div>
           <button
             type="button"
             disabled={isEventEnded}
             onclick={() => (isApprovalRequired = !isApprovalRequired)}
-            class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {isApprovalRequired ? 'bg-amber-500' : 'bg-white/10'} disabled:opacity-50"
+            class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {isApprovalRequired ? 'bg-primary' : 'bg-white/10'} disabled:opacity-50"
             role="switch"
             aria-checked={isApprovalRequired}
             aria-label="Approval Required"
@@ -1072,7 +1074,7 @@
 
       <!-- Save error -->
       {#if saveError}
-        <div class="flex items-start gap-2 text-red-400 text-sm bg-red-400/10 border border-red-400/20 rounded-xl px-4 py-3">
+        <div role="alert" class="flex items-start gap-2 text-red-400 text-sm bg-red-400/10 border border-red-400/20 rounded-xl px-4 py-3">
           <AlertTriangle size={15} class="shrink-0 mt-0.5" />
           {saveError}
         </div>
@@ -1155,26 +1157,26 @@
 
     <!-- Theme Calendar Popover Modal -->
     {#if activeDatePicker}
-      <div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-        <div class="glass rounded-2xl border border-white/10 p-6 max-w-sm w-full space-y-4 shadow-2xl bg-neutral-950/95">
+      <ModalSurface labelledBy="activeDatePicker-heading" dismiss={() => (activeDatePicker = null)}>
+        <div class="workspace-panel w-full space-y-4 p-4 sm:p-6">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-bold text-white uppercase tracking-wider">
+            <h3 id="activeDatePicker-heading" class="text-sm font-bold text-white uppercase tracking-wider">
               {activeDatePicker === 'start' ? 'Select Start Date' : 'Select End Date'}
             </h3>
-            <button type="button" onclick={() => (activeDatePicker = null)} class="text-ink-400 hover:text-white">
+            <button type="button" aria-label="Close calendar" onclick={() => (activeDatePicker = null)} class="text-ink-400 hover:text-white">
               <X size={16} />
             </button>
           </div>
 
           <!-- Month Navigation -->
           <div class="flex items-center justify-between bg-white/5 rounded-xl px-3 py-2">
-            <button type="button" onclick={prevMonth} class="text-ink-400 hover:text-white p-1">
+            <button type="button" aria-label="Previous month" onclick={prevMonth} class="text-ink-400 hover:text-white p-1">
               <ArrowLeft size={16} />
             </button>
             <span class="text-sm font-semibold text-white">
               {MONTH_NAMES[viewMonth]} {viewYear}
             </span>
-            <button type="button" onclick={nextMonth} class="text-ink-400 hover:text-white p-1">
+            <button type="button" aria-label="Next month" onclick={nextMonth} class="text-ink-400 hover:text-white p-1">
               <ArrowRight size={16} />
             </button>
           </div>
@@ -1212,19 +1214,19 @@
             Dates prior to {activeDatePicker === 'start' ? 'today' : 'start date'} are blocked.
           </div>
         </div>
-      </div>
+      </ModalSurface>
     {/if}
 
     <!-- Theme Clock Time Picker Popover Modal -->
     {#if activeTimePicker}
-      <div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-        <div class="glass rounded-2xl border border-white/10 p-6 max-w-sm w-full space-y-5 shadow-2xl bg-neutral-950/95">
+      <ModalSurface labelledBy="activeTimePicker-heading" dismiss={() => (activeTimePicker = null)}>
+        <div class="workspace-panel w-full space-y-5 p-4 sm:p-6">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+            <h3 id="activeTimePicker-heading" class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
               <Clock size={16} class="text-amber-400" />
               {activeTimePicker === 'start' ? 'Set Start Time' : 'Set End Time'}
             </h3>
-            <button type="button" onclick={() => (activeTimePicker = null)} class="text-ink-400 hover:text-white">
+            <button type="button" aria-label="Close clock" onclick={() => (activeTimePicker = null)} class="text-ink-400 hover:text-white">
               <X size={16} />
             </button>
           </div>
@@ -1293,7 +1295,7 @@
             Apply Time
           </Button>
         </div>
-      </div>
+      </ModalSurface>
     {/if}
 
     <!-- Unsaved Changes Prompt Modal -->

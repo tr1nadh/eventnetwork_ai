@@ -439,16 +439,16 @@
         {#if isOrganizer}
           {#if isEditing}
             <div class="flex items-center gap-1.5 bg-black/40 rounded-lg px-2 py-1">
-              <span class="text-xs text-white/50 uppercase font-bold tracking-wider hidden xs:inline">Cols</span>
-              <button onclick={() => gridCols = Math.max(3, gridCols - 1)} class="w-6 h-6 flex items-center justify-center bg-white/10 text-white rounded hover:bg-white/20 text-sm font-bold">-</button>
+              <span class="text-xs text-ink-300 font-medium">Cols</span>
+              <button aria-label="Remove column" onclick={() => gridCols = Math.max(3, gridCols - 1)} class="size-10 flex items-center justify-center bg-white/10 text-white rounded hover:bg-white/20 text-sm font-bold">-</button>
               <span class="text-sm text-white font-mono w-5 text-center">{gridCols}</span>
-              <button onclick={() => gridCols++} class="w-6 h-6 flex items-center justify-center bg-white/10 text-white rounded hover:bg-white/20 text-sm font-bold">+</button>
+              <button aria-label="Add column" onclick={() => gridCols++} class="size-10 flex items-center justify-center bg-white/10 text-white rounded hover:bg-white/20 text-sm font-bold">+</button>
             </div>
             <div class="flex items-center gap-1.5 bg-black/40 rounded-lg px-2 py-1">
-              <span class="text-xs text-white/50 uppercase font-bold tracking-wider hidden xs:inline">Rows</span>
-              <button onclick={() => gridRows = Math.max(3, gridRows - 1)} class="w-6 h-6 flex items-center justify-center bg-white/10 text-white rounded hover:bg-white/20 text-sm font-bold">-</button>
+              <span class="text-xs text-ink-300 font-medium">Rows</span>
+              <button aria-label="Remove row" onclick={() => gridRows = Math.max(3, gridRows - 1)} class="size-10 flex items-center justify-center bg-white/10 text-white rounded hover:bg-white/20 text-sm font-bold">-</button>
               <span class="text-sm text-white font-mono w-5 text-center">{gridRows}</span>
-              <button onclick={() => gridRows++} class="w-6 h-6 flex items-center justify-center bg-white/10 text-white rounded hover:bg-white/20 text-sm font-bold">+</button>
+              <button aria-label="Add row" onclick={() => gridRows++} class="size-10 flex items-center justify-center bg-white/10 text-white rounded hover:bg-white/20 text-sm font-bold">+</button>
             </div>
             <button onclick={cancelEdit} class="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-1.5 bg-red-500/10 text-red-400 border border-red-500/20 rounded-lg text-sm font-semibold hover:bg-red-500/20 transition-colors">
               <X size={14} />
@@ -484,8 +484,9 @@
     </div>
   </div>
 
-  <!-- Map Grid -->
-  <div class="p-4 sm:p-6 bg-black/40 relative overflow-x-auto overflow-y-hidden scrollbar-hide">
+  <!-- Allow keyboard users to pan the scrollable floor plan with arrow keys. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div role="region" aria-label="Venue floor plan" tabindex="0" class="p-4 sm:p-6 bg-black/40 relative overflow-x-auto overflow-y-hidden">
     
     <div class="grid gap-3 md:gap-4 mx-auto relative z-10 min-w-max sm:min-w-0 p-2" 
          style="grid-template-columns: repeat({gridCols}, minmax(80px, 1fr)); grid-auto-rows: minmax(80px, 1fr);">
@@ -591,6 +592,7 @@
               {#each zone.door.top as offset, i}
                 <div class="absolute top-0 z-30 {isEditing ? 'cursor-ew-resize hover:scale-125 transition-transform' : 'pointer-events-none'}" 
                      style="left: {offset}%; transform: translate(-50%, -50%);"
+                     role="presentation"
                      onpointerdown={isEditing ? (e) => onDoorPointerDown(e, zone, 'top', i) : null}>
                   <div class="flex flex-col items-center gap-0.5">
                     <ArrowUp size={10} class="{doorIsActive ? 'text-amber-400' : 'text-white/50'}" />
@@ -606,6 +608,7 @@
               {#each zone.door.bottom as offset, i}
                 <div class="absolute bottom-0 z-30 {isEditing ? 'cursor-ew-resize hover:scale-125 transition-transform' : 'pointer-events-none'}" 
                      style="left: {offset}%; transform: translate(-50%, 50%);"
+                     role="presentation"
                      onpointerdown={isEditing ? (e) => onDoorPointerDown(e, zone, 'bottom', i) : null}>
                   <div class="flex flex-col items-center gap-0.5">
                     <div class="w-6 h-3 rounded-t-md border-x border-t {doorIsActive ? 'border-amber-400/60 bg-amber-400/15' : 'border-white/20 bg-white/8'} flex items-center justify-center {isEditing ? 'bg-white/20' : ''}">
@@ -621,6 +624,7 @@
               {#each zone.door.left as offset, i}
                 <div class="absolute left-0 z-30 {isEditing ? 'cursor-ns-resize hover:scale-125 transition-transform' : 'pointer-events-none'}" 
                      style="top: {offset}%; transform: translate(-50%, -50%);"
+                     role="presentation"
                      onpointerdown={isEditing ? (e) => onDoorPointerDown(e, zone, 'left', i) : null}>
                   <div class="flex items-center gap-0.5">
                     <ArrowLeft size={10} class="{doorIsActive ? 'text-amber-400' : 'text-white/50'}" />
@@ -636,6 +640,7 @@
               {#each zone.door.right as offset, i}
                 <div class="absolute right-0 z-30 {isEditing ? 'cursor-ns-resize hover:scale-125 transition-transform' : 'pointer-events-none'}" 
                      style="top: {offset}%; transform: translate(50%, -50%);"
+                     role="presentation"
                      onpointerdown={isEditing ? (e) => onDoorPointerDown(e, zone, 'right', i) : null}>
                   <div class="flex items-center gap-0.5">
                     <div class="h-6 w-3 rounded-l-md border-y border-l {doorIsActive ? 'border-amber-400/60 bg-amber-400/15' : 'border-white/20 bg-white/8'} flex items-center justify-center {isEditing ? 'bg-white/20' : ''}">

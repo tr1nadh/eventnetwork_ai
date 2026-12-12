@@ -20,6 +20,7 @@
   export let copyPublicEventUrl;
   export let joinEvent;
 
+  let showMap = false;
   export let onLocation = undefined;
   $: format = currentEvent.event_format || "offline";
   export let formatTimelineTimeRange;
@@ -56,38 +57,48 @@
 
 {#snippet venueMap()}
   {#if currentEvent.is_venue_enabled && currentEvent.venue_map}
-    <details class="rounded-xl border border-white/10 p-4">
+    <details bind:open={showMap} class="rounded-xl border border-white/10 p-4">
       <summary class="cursor-pointer font-semibold text-white">View venue map</summary>
-      <div class="mt-4">{#await import("$lib/components/venue-map.svelte") then module}<svelte:component this={module.default} isOrganizer={false} initialZones={currentEvent.venue_map} schedule={timelineItems} />{/await}</div>
+      {#if showMap}
+        <div class="mt-4">
+          {#await import("$lib/components/venue-map.svelte")}
+            <p role="status">Loading venue map…</p>
+          {:then module}
+            <svelte:component this={module.default} isOrganizer={false} initialZones={currentEvent.venue_map} schedule={timelineItems} />
+          {:catch}
+            <p role="alert">Couldn’t load the map. Close and reopen it to retry.</p>
+          {/await}
+        </div>
+      {/if}
     </details>
   {/if}
 {/snippet}
 
-<article class="workspace-panel mx-auto max-w-4xl space-y-6 p-5 text-white sm:p-9">
+<article class="max-w-4xl space-y-6 text-white">
   <header class="flex flex-wrap items-center gap-2 text-sm">
     <span class="rounded-full bg-primary/10 px-3 py-1 font-semibold text-primary">{isEventEnded ? 'Ended' : currentEvent.start_time && Date.parse(currentEvent.start_time) <= currentTime ? 'Live' : 'Upcoming'}</span>
-    <span class="rounded-full bg-white/5 px-3 py-1 capitalize">{format}</span>
+    {#if !data.isParticipant && !data.isOrganizer}<span class="rounded-full bg-white/5 px-3 py-1 capitalize">{format}</span>{/if}
     <button onclick={copyPublicEventUrl} class="ml-auto flex min-h-11 items-center gap-2 rounded-lg px-2 text-ink-200 hover:bg-white/5">
       {#if copiedPublicUrl}<Check size={16}/> Link copied{:else}<Copy size={16}/> Copy link{/if}
     </button>
   </header>
   <div class="space-y-3 break-words">
-    <h1 class="text-3xl font-bold tracking-tight sm:text-5xl">{currentEvent.name}</h1>
-    {#if currentEvent.description}<p class="whitespace-pre-line leading-7 text-ink-300">{currentEvent.description}</p>{/if}
+    {#if !data.isParticipant && !data.isOrganizer}<h1 class="text-3xl font-bold tracking-tight sm:text-5xl">{currentEvent.name}</h1>{/if}
+    {#if currentEvent.description}<p class="max-w-prose whitespace-pre-line leading-7 text-ink-300">{currentEvent.description}</p>{/if}
   </div>
-  <div class="space-y-4 border-t border-white/10 pt-5">
+  <div class="workspace-panel grid min-w-0 items-center gap-4 p-5 wrap-anywhere sm:p-6">
     <EventDateTime start={currentEvent.start_time} end={currentEvent.end_time} fallback={currentEvent.date || 'Date to be announced'} />
     {#if format !== 'online'}
       {#if currentEvent.location || currentEvent.city}<p class="flex items-start gap-2 text-ink-200"><MapPin size={18} class="mt-1 shrink-0"/>{currentEvent.location || currentEvent.city}</p>{/if}
-      {#if currentEvent.google_map_url}<a class="inline-flex rounded-lg border border-white/20 px-4 py-2 text-sm" href={currentEvent.google_map_url} target="_blank" rel="noopener noreferrer">Get directions</a>{/if}
+      {#if currentEvent.google_map_url}<a class="inline-flex min-h-11 w-fit items-center rounded-lg border border-white/20 px-4 py-2 text-sm" href={currentEvent.google_map_url} target="_blank" rel="noopener noreferrer">Get directions</a>{/if}
     {/if}
     {#if data.user && data.isParticipant && format !== 'offline' && currentEvent.event_meeting_url}
-      <a class="inline-flex rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground" href={currentEvent.event_meeting_url} target="_blank" rel="noopener noreferrer">Join meeting</a>
+      <a class="inline-flex min-h-11 w-fit items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground" href={currentEvent.event_meeting_url} target="_blank" rel="noopener noreferrer">Join meeting</a>
     {/if}
   </div>
+  {#if !data.isParticipant && !data.isOrganizer}<div class="max-w-sm">{@render registration()}</div>{/if}
   {#if !loadingTimeline && !timelineError && timelineItems.length}
     <EventOverviewSchedule items={timelineItems} now={currentTime} formatTime={formatTimelineTimeRange} {onLocation} venueEnabled={currentEvent.is_venue_enabled} />
   {/if}
   {#if format !== 'online'}{@render venueMap()}{/if}
-  {#if !data.isParticipant && !data.isOrganizer}{@render registration()}{/if}
 </article>

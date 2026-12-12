@@ -8,6 +8,7 @@
     UserCircle2,
     Calendar,
     Plus,
+    LockKeyhole,
     ChevronLeft,
     ChevronRight,
     Cpu,
@@ -171,7 +172,7 @@
         class="nav-item"
         class:active={item.active}
         class:locked={!user && item.href !== "/discover"}
-      class:disabled={item.disabled}
+        class:disabled={item.disabled}
         disabled={item.disabled}
         aria-disabled={item.disabled ? "true" : undefined}
         tabindex={item.disabled ? -1 : 0}
@@ -191,6 +192,7 @@
         >
         {#if !collapsed}
           <span class="nav-label">{item.label}</span>
+          {#if requiresSignIn(item)}<LockKeyhole aria-hidden="true" size={14} class="ml-auto text-ink-500" />{/if}
           {#if item.disabled}
             <span class="nav-disabled-badge">Disabled</span>
           {/if}
@@ -359,7 +361,7 @@
 </Dialog.Root>
 
 <style>
-  .nav-item.locked, .mobile-item.locked { opacity: .65; }
+  .nav-item.locked, .mobile-item.locked { color: #b1b1aa; }
   /* ── Root ── */
   .sidebar-root {
     position: fixed;
@@ -375,10 +377,12 @@
 
     background: var(--sidebar);
     border-right: 1px solid var(--border);
-    transition: width 300ms cubic-bezier(0.4, 0, 0.2, 1);
-    overflow: hidden;
+    transition: width 180ms cubic-bezier(0.4, 0, 0.2, 1);
+    overflow-y: auto;
+    overflow-x: hidden;
   }
 
+  .sidebar-root.collapsed .nav-item { justify-content: center; padding-inline: 0; }
   .sidebar-root.collapsed {
     width: 64px;
   }
@@ -432,13 +436,13 @@
     border-radius: 10px;
     background: var(--primary);
     color: #0a0a0a;
-    box-shadow: 0 0 12px rgba(250, 204, 21, 0.35);
+
     transition:
       box-shadow 200ms,
       transform 200ms;
   }
   .logo-link:hover .logo-icon {
-    box-shadow: 0 0 20px rgba(250, 204, 21, 0.55);
+
     transform: scale(1.05);
   }
 
@@ -448,8 +452,8 @@
   }
   .logo-title {
     color: var(--foreground);
-    font-size: 1rem;
-    font-weight: 700;
+    font-size: 1.22rem;
+    font-weight: 720;
     letter-spacing: -.025em;
   }
 
@@ -480,7 +484,7 @@
   .sidebar-nav {
     display: flex;
     flex-direction: column;
-    gap: 0.125rem;
+    gap: .3rem;
     flex-shrink: 0;
   }
 
@@ -489,11 +493,11 @@
     align-items: center;
     gap: 0.75rem;
     width: 100%;
-    padding: 0.6rem 0.75rem;
+    padding: .8rem .75rem;
     border-radius: 0.625rem;
-    font-size: 0.8125rem;
+    font-size: .9rem;
     font-weight: 500;
-    color: rgba(148, 163, 184, 0.85);
+    color: var(--muted-foreground);
     cursor: pointer;
     background: transparent;
     border: none;
@@ -537,7 +541,7 @@
   .nav-item.active {
     background: rgba(250, 204, 21, 0.1);
     color: #fde68a;
-    border: 1px solid rgba(250, 204, 21, 0.18);
+    font-weight: 650;
   }
 
   .nav-item.signout {
@@ -549,11 +553,14 @@
   }
 
   .nav-item.signin {
-    color: #fde68a;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    justify-content: center;
+    font-weight: 650;
   }
   .nav-item.signin:hover {
-    background: rgba(250, 204, 21, 0.1);
-    color: #facc15;
+    background: #ffda73;
+    color: var(--primary-foreground);
   }
 
   .nav-icon {
@@ -708,15 +715,15 @@
       min-width: 44px;
       min-height: 44px;
       justify-content: center;
-      font-size: .68rem;
+      font-size: clamp(.62rem, 2.72vw, .75rem);
       font-weight: 500;
-      color: #a4afbd;
+      color: var(--muted-foreground);
       background: none;
       border: none;
       cursor: pointer;
-      padding: 0.3rem 0.45rem;
+      padding: .35rem .25rem;
       border-radius: 0.5rem;
-      transition: color 150ms;
+      transition: color 150ms, background-color 150ms;
       text-decoration: none;
       font-family: inherit;
       line-height: 1.2;

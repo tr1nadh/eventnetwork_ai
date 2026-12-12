@@ -289,7 +289,7 @@
 </script>
 
 <Dialog.Root bind:open>
-  <Dialog.Content class="flex h-[88vh] max-h-[760px] w-[min(92vw,720px)] flex-col overflow-hidden border border-white/10 bg-[#0f0f11] p-0 text-white">
+  <Dialog.Content class="flex h-[88vh] max-h-[760px] w-[min(92vw,720px)] flex-col overflow-hidden border border-white/10 bg-card p-0 text-white">
     <Dialog.Header class="border-b border-white/8 bg-gradient-to-r from-cyan-400/10 via-transparent to-transparent px-6 py-5">
       <div class="flex items-center justify-between gap-4">
         <div class="flex min-w-0 items-center gap-4">
@@ -339,7 +339,7 @@
           <div class="flex h-full items-center justify-center">
             <div class="max-w-md rounded-3xl border border-white/8 bg-white/5 px-6 py-8 text-center">
               <div class="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/10">
-                <MessageCircle size={20} class="text-cyan-300" />
+                <MessageCircle size={20} class="text-primary" />
               </div>
               <p class="text-lg font-semibold text-white">Start your conversation.</p>
               <p class="mt-2 text-sm leading-6 text-ink-300">
@@ -373,7 +373,7 @@
           <Input
             bind:this={messageInput}
             bind:value={draftMessage}
-            placeholder="Write a message..."
+            aria-label="Message" placeholder="Write a message…"
             class="h-11 border-white/10 bg-white/5 text-white placeholder:text-ink-500 focus:border-cyan-400/40 focus:ring-cyan-400/20"
             disabled={!isAcceptedConnection || loadingMessages || sendingMessage}
             onkeydown={handleKeydown}
@@ -397,7 +397,7 @@
 </Dialog.Root>
 
 <Dialog.Root bind:open={icebreakerDialogOpen}>
-  <Dialog.Content class="w-[min(92vw,560px)] border border-white/10 bg-[#0f0f11] text-white">
+  <Dialog.Content class="w-[min(92vw,560px)] border border-white/10 bg-card text-white">
     <Dialog.Header>
       <div class="flex items-center gap-3">
         <div class="flex size-10 items-center justify-center rounded-xl border border-amber-400/20 bg-amber-400/10">
@@ -428,7 +428,7 @@
         {#if icebreakerError}
           <p class="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{icebreakerError}</p>
         {/if}
-        <div class="flex justify-end gap-3">
+        <div class="flex flex-wrap justify-end gap-3">
           <Button variant="outline" onclick={cancelIcebreakerConfirmation}>Cancel</Button>
           <Button class="gap-2 bg-amber-400 text-slate-950 hover:bg-amber-300" onclick={generateIcebreakers}>
             <Sparkles size={15} /> Generate for 1 credit

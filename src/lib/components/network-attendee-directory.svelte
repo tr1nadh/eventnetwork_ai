@@ -11,6 +11,10 @@
 
   let attendees = [];
   let loading = true;
+  let search = "";
+  $: query = search.trim().toLowerCase();
+  $: visible = attendees.filter(person => !query || [person.name, person.role, person.looking_for, person.about]
+    .some(value => String(value ?? "").toLowerCase().includes(query)));
   let failed = false;
   const controller = new AbortController();
 
@@ -59,7 +63,7 @@
 
 {#if loading}
   <p class="sr-only" role="status">Loading attendees…</p>
-  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+  <div class="people-grid" aria-hidden="true">
     {#each Array(3) as _}
       <div class="workspace-panel animate-pulse space-y-4 p-5 motion-reduce:animate-none">
         <div class="h-5 w-1/2 rounded bg-white/10"></div>
@@ -83,16 +87,19 @@
 {:else if !attendees.length}
   <p class="py-6 text-sm text-ink-400">No attendees have completed their networking profile yet.</p>
 {:else}
-  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-    {#each attendees as person (person.user_id)}
+  <input type="search" aria-label="Search networking profiles" placeholder="Search profiles by name, work or interests…"
+    bind:value={search} class="mb-4 h-11 w-full rounded-lg border border-border bg-card px-3 text-sm placeholder:text-ink-500 sm:max-w-md" />
+  {#if !visible.length}<p role="status" class="py-5 text-ink-400">No profiles match your search.</p>{/if}
+  <div class="people-grid">
+    {#each visible as person (person.user_id)}
       {@const state = requestState(person, byPerson.get(person.user_id))}
       <article class="workspace-panel flex min-w-0 flex-col gap-4 p-5">
         <h3 class="break-words text-lg font-semibold">{person.name}</h3>
         <dl class="flex-1 space-y-3 text-sm">
           {#each [["What I do", person.role], ["Who I’m looking for", person.looking_for], ["About me", person.about]] as [label, value]}
             <div>
-              <dt class="font-medium text-ink-400">{label}</dt>
-              <dd class="mt-1 whitespace-pre-line break-words text-ink-100">{value || "Not provided"}</dd>
+              <dt class="font-semibold text-primary">{label}</dt>
+              <dd class="mt-1 leading-6 whitespace-pre-line break-words text-ink-100">{value || "Not provided"}</dd>
             </div>
           {/each}
         </dl>

@@ -1,4 +1,5 @@
 <script>
+  import ModalSurface from '$lib/components/modal-surface.svelte';
   import NetworkAttendeeDirectory from "$lib/components/network-attendee-directory.svelte";
   import { getUserStore } from "$lib/stores/userStore";
   import EventContentPlaceholder from "$lib/components/event-content-placeholder.svelte";
@@ -2164,6 +2165,9 @@
   let ownerViewMode = data.isOrganizer ? "organizer" : "attendee";
   if (data.isOrganizer) {
     activeTab.set("analytics");
+  } else if (["analytics", "settings", "attendees", "timeline"].includes($activeTab)) {
+    // A saved tab can belong to a different event where this user was a host.
+    activeTab.set("details");
   }
 
   let loadingSavedMatches = false;
@@ -2981,7 +2985,7 @@
   <Sidebar user={data.user} {signingOut} {signingIn} onSignOut={signOut} onSignIn={signInWithGoogle} />
   <main class="workspace-page">
     {#if data.user}
-      <div class="mb-6 animate-slide-up">
+      <div class="mb-4 animate-slide-up">
         <button
           id="back-navigation-btn"
           onclick={handleBack}
@@ -3007,7 +3011,7 @@
           <div class="p-8 sm:p-10 space-y-8">
             <Badge
               variant="secondary"
-              class="gap-2 border-amber-400/20 bg-amber-400/8 text-amber-200 text-xs font-bold uppercase tracking-widest px-3 py-1.5"
+              class="gap-2 border-amber-400/20 bg-amber-400/8 text-amber-200 text-sm font-semibold px-3 py-1.5"
             >
               <Sparkles size={14} class="text-amber-400" />
               Event preview
@@ -3093,7 +3097,7 @@
         </div>
 
         <!-- Right: What happens next -->
-        <div class="glass rounded-3xl border border-white/8 p-8 sm:p-10">
+        <div class="glass rounded-2xl border border-white/8 p-5 sm:p-8">
           <div class="flex items-center gap-3 mb-8">
             <div
               class="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-400/10 border border-cyan-400/20"
@@ -3136,7 +3140,7 @@
           class="glass rounded-3xl border border-violet-400/15 overflow-hidden"
         >
           <div
-            class="h-1 bg-gradient-to-r from-violet-400 via-cyan-400/70 to-transparent"
+            class="h-px bg-border"
           ></div>
           <div class="p-5 sm:p-6 space-y-4">
             <div class="space-y-2">
@@ -3151,7 +3155,7 @@
                 <h1
                   class="workspace-title"
                 >
-                  ✨ Magic AI Profile Auto-Fill
+                  Draft your networking profile
                 </h1>
                 <p class="max-w-xl text-sm leading-6 text-ink-300">
                   Paste a short bio or LinkedIn blurb. The AI will turn it into
@@ -3271,7 +3275,7 @@
         </div>
       </div>
     {:else}
-      <div class="space-y-8 animate-fade-in min-h-[800px]">
+      <div class="space-y-5 animate-fade-in">
         {#if !data.isParticipant && !data.isOrganizer}
           <!-- ═══════════════════════════════════════════════════════════════════ -->
           <!-- ══ PUBLIC EVENT OVERVIEW (NON-AUTHENTICATED / VISITING USERS)     ══ -->
@@ -3282,12 +3286,12 @@
           <!-- ══ WORKSPACE FOR PARTICIPANTS & ORGANIZERS                       ══ -->
           <!-- ═══════════════════════════════════════════════════════════════════ -->
           <div
-            class="glass rounded-3xl border border-emerald-400/15 bg-emerald-400/4 p-8 sm:p-10 relative"
+            class="event-heading relative"
           >
 
-            <div class="flex flex-col items-center gap-6">
-              <div class="space-y-3 text-center">
-                <div class="flex flex-wrap items-center justify-center gap-2">
+            <div class="min-w-0">
+              <div class="space-y-3">
+                <div class="flex flex-wrap items-center gap-2">
                   {#if data.isOrganizer}
                     <DropdownMenu.Root>
                       <DropdownMenu.Trigger
@@ -3369,7 +3373,7 @@
                   {/if}
                 </div>
 
-                <div class="flex items-center justify-center gap-4">
+                <div class="flex items-center gap-4">
 
                   <h1
                     class="workspace-title"
@@ -3378,11 +3382,13 @@
                   </h1>
                 </div>
 
+                {#if liveSessions.length || nextSession}
+                <div class="mt-4 flex flex-wrap items-stretch gap-2 wrap-anywhere">
                 {#if liveSessions.length > 0}
-                  <div class="mt-4 w-full" transition:slide>
+                  <div class="min-w-0 max-sm:w-full" transition:slide={{ duration: 180 }}>
                     <!-- Desktop: left/right button carousel -->
                     <div
-                      class="hidden sm:flex items-center justify-center gap-3"
+                      class="hidden h-full sm:flex items-center gap-3"
                     >
                       {#if liveSessions.length > 1}
                         <button
@@ -3400,7 +3406,7 @@
                       {#key liveSlideIndex}
                         {@const session = liveSessions[liveSlideIndex]}
                         <div
-                          class="inline-flex items-center gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-2.5 backdrop-blur-md shadow-lg shadow-emerald-500/5 animate-fade-in max-w-sm"
+                          class="inline-flex items-center gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-2.5 animate-fade-in max-w-sm"
                         >
                           <div
                             class="relative flex h-3 w-3 items-center justify-center flex-shrink-0"
@@ -3505,7 +3511,7 @@
                       {#key liveSlideIndex}
                         {@const session = liveSessions[liveSlideIndex]}
                         <div
-                          class="inline-flex items-center gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-2.5 backdrop-blur-md shadow-lg shadow-emerald-500/5 animate-fade-in w-full max-w-sm"
+                          class="inline-flex items-center gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-2.5 animate-fade-in w-full"
                         >
                           <div
                             class="relative flex h-3 w-3 items-center justify-center flex-shrink-0"
@@ -3558,11 +3564,11 @@
 
                 {#if nextSession}
                   <div
-                    class="flex justify-center mt-2 animate-fade-in"
-                    transition:slide
+                    class="flex min-w-0 animate-fade-in max-sm:w-full"
+                    transition:slide={{ duration: 180 }}
                   >
                     <div
-                      class="inline-flex items-center gap-3 rounded-2xl border px-4 py-2 backdrop-blur-md shadow-lg
+                      class="inline-flex w-full items-center gap-3 rounded-2xl border px-4 py-2
                       {isEndingSoon
                         ? 'border-orange-500/25 bg-orange-500/10 shadow-orange-500/5'
                         : 'border-amber-400/20 bg-amber-400/8 shadow-amber-400/5'}"
@@ -3615,6 +3621,9 @@
                   </div>
                 {/if}
 
+                </div>
+                {/if}
+
                 <!-- Join button below date & time block -->
                 {#if !data.isOrganizer && !data.isParticipant}
                   <div class="flex flex-col items-center pt-4">
@@ -3663,10 +3672,10 @@
           >
             <!-- Scrollable tabs wrapper -->
             <div
-              class="flex items-center justify-between gap-3 overflow-x-auto overflow-y-hidden scrollbar-hide rounded-xl"
+              class="event-navigation"
             >
               <Tabs.List
-                class="glass rounded-xl flex min-w-max divide-x divide-white/10"
+                class="flex min-w-max"
               >
                 {#if data.isOrganizer && ownerViewMode === "organizer"}
                   <!-- Host Mode Tabs -->
@@ -3834,7 +3843,7 @@
 
                 <!-- Attendees Grid / Skeleton / Empty state -->
                 {#if loadingAttendees && !attendeesList.length}
-                  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div class="people-grid">
                     {#each Array(6) as _}
                       <div
                         class="glass rounded-2xl border border-white/8 p-5 space-y-4 animate-pulse"
@@ -3878,7 +3887,7 @@
                     {/if}
                   </div>
                 {:else}
-                  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div class="people-grid">
                     {#each visibleAttendees as attendee (attendee.user_id)}
                       <article class="workspace-panel min-w-0 space-y-1 p-4">
                         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -3916,9 +3925,7 @@
                 <div
                   class="glass rounded-2xl border border-white/8 p-4 sm:p-5 relative overflow-hidden"
                 >
-                  <div
-                    class="absolute top-0 left-0 h-[2px] w-full bg-gradient-to-r from-rose-500 via-pink-400 to-amber-400"
-                  ></div>
+
 
                   <div
                     class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3"
@@ -3931,11 +3938,13 @@
                       />
                       <Input
                         bind:value={announcementSearchQuery}
-                        placeholder="Search announcements..."
+                        aria-label="Search announcements"
+                        placeholder="Search announcements…"
                         class="pl-9 bg-white/5 border-white/10 text-white placeholder:text-ink-500 focus:border-rose-400/50 rounded-xl h-10 text-xs sm:text-sm"
                       />
                       {#if announcementSearchQuery}
                         <button
+                          aria-label="Clear announcement search"
                           onclick={() => (announcementSearchQuery = "")}
                           class="absolute right-3 top-1/2 -translate-y-1/2 text-ink-500 hover:text-white"
                         >
@@ -3947,7 +3956,7 @@
                     {#if data.isOrganizer && ownerViewMode === "organizer"}
                       <Button
                         onclick={openNewAnnouncementModal}
-                        class="gap-1.5 bg-gradient-to-r from-rose-500 via-pink-500 to-rose-600 hover:from-rose-600 hover:to-pink-600 text-white font-semibold text-xs shadow-lg shadow-rose-500/20 shrink-0 h-10 px-4 rounded-xl border border-rose-400/30"
+                        class="gap-2 font-semibold"
                       >
                         <Plus size={15} />
                         New Announcement
@@ -3963,7 +3972,7 @@
                       <div class="flex items-center gap-2">
                         <Pin size={13} class="text-amber-400 rotate-45" />
                         <span
-                          class="text-xs font-bold uppercase tracking-widest text-amber-300"
+                          class="text-sm font-semibold text-amber-300"
                         >
                           Pinned Updates ({pinnedAnnouncements.length}/3)
                         </span>
@@ -4369,65 +4378,44 @@
               <Dialog.Content
                 class="sm:max-w-2xl bg-popover border border-white/10 text-white max-h-[90vh] overflow-y-auto"
               >
-                <Dialog.Header class="hidden">
-                  <Dialog.Title>Edit networking profile</Dialog.Title>
+                <Dialog.Header class="pr-6 text-left">
+                  <Dialog.Title class="text-xl font-semibold">Edit networking profile</Dialog.Title>
                 </Dialog.Header>
-                <div class="flex items-center gap-2 mb-5">
-                  <UserCircle2 size={15} class="text-white" />
-                  <p
-                    class="text-xs font-bold uppercase tracking-widest text-white"
-                  >
-                    Edit networking profile
-                  </p>
-                </div>
-
-                <!-- AI Auto-fill section in Edit Modal -->
-                <div
-                  class="rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-4 mb-5"
-                >
-                  <p
-                    class="text-[10px] font-bold uppercase tracking-widest text-cyan-300 mb-2 flex items-center gap-1.5"
-                  >
-                    <Brain size={12} /> Magic AI Auto-Fill
-                  </p>
+                <div class="space-y-2 rounded-xl bg-white/4 p-4">
+                  <label for="edit-profile-bio" class="text-sm font-medium text-ink-200">Draft from a bio (optional)</label>
                   <textarea
-                    bind:value={aiProfileText}
-                    placeholder="Paste your LinkedIn About section or a short bio here..."
-                    class="min-h-[80px] w-full rounded-xl border border-white/10 bg-white/4 p-3 text-xs leading-5 text-white placeholder:text-ink-600 shadow-inner outline-none transition focus:border-cyan-400/50 focus:ring-1 focus:ring-cyan-400/15 mb-3"
+                    id="edit-profile-bio" bind:value={aiProfileText}
+                    placeholder="Paste your bio or LinkedIn summary…"
+                    class="min-h-20 w-full rounded-lg border border-border bg-background p-3 text-sm leading-5 text-white placeholder:text-ink-500 focus:border-primary"
                   ></textarea>
                   <div class="relative group w-full">
                     <Button
                       variant="outline"
                       onclick={generateAiProfile}
                       disabled={aiGenerating || !aiProfileText.trim()}
-                      class="w-full h-8 text-xs border-cyan-400/20 text-cyan-300 hover:bg-cyan-400/10"
+                      class="w-full text-primary"
                     >
                       {#if aiGenerating}
                         <LoaderCircle size={12} class="animate-spin mr-2" />
                         Generating fields...
                       {:else}
                         <Sparkles size={12} class="mr-2" />
-                        Auto-fill below fields - 1 AI Credit
+                        Fill with AI · 1 credit
                       {/if}
                     </Button>
-                    <div
-                      class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 opacity-0 transition-opacity group-hover:opacity-100 flex items-center justify-center rounded-lg bg-white/10 backdrop-blur-md border border-white/20 px-3 py-1.5 text-[10px] font-bold text-white shadow-[0_0_15px_rgba(255,255,255,0.1)] whitespace-nowrap z-50"
-                    >
-                      Uses 1 AI credit
-                    </div>
                   </div>
                   {#if aiGenerationError}
-                    <p class="mt-2 text-[10px] text-amber-400">
+                    <p class="mt-2 text-xs text-amber-400">
                       {aiGenerationError}
                     </p>
                   {/if}
                 </div>
-                <div class="grid gap-4 sm:grid-cols-2 mb-5">
+                <div class="grid gap-4 sm:grid-cols-2">
                   {#each profileFields as field}
                     <div class="space-y-1.5">
                       <Label
                         for={field.wsId}
-                        class="text-xs font-semibold uppercase tracking-widest text-ink-400"
+                        class="text-sm font-medium text-ink-200"
                       >
                         {field.label}
                       </Label>
@@ -4438,21 +4426,21 @@
                           readonly
                           class="bg-white/4 border-white/10 text-ink-300"
                         />
-                        <p class="text-[10px] text-ink-500">Change your name in <a class="text-cyan-300 hover:underline" href="/settings">Settings</a>.</p>
+                        <p class="text-xs text-ink-500">Change your name in <a class="text-primary hover:underline" href="/settings">Settings</a>.</p>
                       {:else}
                         <textarea
                           id={field.wsId}
                           bind:value={networkingProfile[field.key]}
-                          class="bg-white/4 border-white/10 text-white placeholder:text-ink-600 focus:border-amber-400/50 focus:ring-amber-400/20 w-full rounded-md p-2"
+                          class="bg-white/4 border-white/10 text-white placeholder:text-ink-600 focus:border-amber-400/50 focus:ring-amber-400/20 w-full rounded-lg border p-3"
                           rows="4"
                           maxlength="500"></textarea>
                         <div class="flex justify-between mt-1">
-                          <span class="text-[10px] text-amber-500/80"
+                          <span class="text-xs text-amber-300"
                             >{(networkingProfile[field.key]?.length || 0) < 20
                               ? "Minimum 20 characters required"
                               : ""}</span
                           >
-                          <span class="text-[10px] text-ink-500 text-right"
+                          <span class="text-xs text-ink-500 text-right"
                             >{networkingProfile[field.key]?.length || 0} / 500</span
                           >
                         </div>
@@ -4464,7 +4452,7 @@
                   <Button
                     onclick={saveProfile}
                     disabled={savingProfile || !profileValid}
-                    class="gap-2"
+                    class="w-full gap-2 sm:w-auto"
                   >
                     {#if savingProfile}
                       <LoaderCircle size={15} class="animate-spin" />
@@ -4489,35 +4477,14 @@
             {#if Boolean(currentEvent.is_network_enabled)}
               <!-- Network tab (unified Matches + Connections) -->
               <Tabs.Content value="network" class="mt-4">
-                  <!-- Network Header -->
-                  <div
-                    class="glass rounded-2xl border border-white/8 p-4 sm:p-5 mb-5"
-                  >
-                    <div
-                      class="flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                    >
-                      <div class="flex items-center gap-3">
-                        <div
-                          class="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-400/10 border border-violet-400/20"
-                        >
-                          <Network size={18} class="text-violet-300" />
-                        </div>
-                        <div>
-                          <h2 class="text-base font-bold text-white">
-                            Network
-                          </h2>
-                          <p class="text-xs text-ink-400">
-                            Discover matches & manage your connections
-                          </p>
-                        </div>
-                      </div>
-
+                  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="text-xl font-semibold">Event network</h2>
                       {#if networkFilter === "matches" && hasCompletedProfile}
                       <div class="flex flex-wrap items-center gap-2">
                         <Button
                           variant="outline"
                           size="sm"
-                          class="gap-1.5 border-white/10 text-ink-300 hover:text-white hover:bg-white/10 h-8 text-xs"
+                          class="gap-1.5 border-white/10 text-ink-300 hover:text-white hover:bg-white/10 min-h-10 text-sm"
                           onclick={() => (editProfileOpen = true)}
                         >
                           <UserCircle2 size={14} /> Edit Profile
@@ -4525,7 +4492,7 @@
                         <Button
                           variant="outline"
                           size="sm"
-                          class="gap-1.5 border-white/10 text-ink-300 hover:text-white hover:bg-white/10 h-8 text-xs"
+                          class="gap-1.5 border-white/10 text-ink-300 hover:text-white hover:bg-white/10 min-h-10 text-sm"
                           onclick={refreshFromDb}
                           disabled={refreshingFromDb}
                           title="Refresh matches from database"
@@ -4538,7 +4505,7 @@
                         </Button>
                         <Button
                           size="sm"
-                          class="gap-1.5 h-8 text-xs"
+                          class="gap-1.5 min-h-10 text-sm"
                           onclick={() => (findMatchesModalOpen = true)}
                           disabled={refreshingMatches}
                         >
@@ -4552,7 +4519,7 @@
                           <Button
                             variant="outline"
                             size="sm"
-                            class="gap-1.5 border-white/10 text-ink-300 hover:text-white hover:bg-white/10 h-8 text-xs"
+                            class="gap-1.5 border-white/10 text-ink-300 hover:text-white hover:bg-white/10 min-h-10 text-sm"
                             onclick={() => (dummyModalOpen = true)}
                           >
                             <Users size={13} /> Simulation
@@ -4560,12 +4527,11 @@
                         {/if}
                       </div>
                       {/if}
-                    </div>
                   </div>
 
                   <!-- Sub-filter pill navigation -->
                   <div class="flex flex-wrap items-center gap-2 mb-5">
-                    {#each [{ value: "all", label: "All", count: 0 }, { value: "matches", label: "✨ AI Matches", count: $matchesStore.length, color: "amber" }, { value: "received", label: "📥 Received", count: $connectionsStore.filter((c) => c.receiver_user_id === data.user?.id && c.status === "pending").length, color: "violet" }] as pill}
+                    {#each [{ value: "all", label: "All", count: 0 }, { value: "matches", label: "AI matches", count: $matchesStore.length, color: "amber" }, { value: "received", label: "Received", count: $connectionsStore.filter((c) => c.receiver_user_id === data.user?.id && c.status === "pending").length, color: "violet" }] as pill}
                       <button
                         aria-pressed={networkFilter === pill.value}
                         onclick={() => {
@@ -4573,9 +4539,9 @@
                           if (pill.value === "received")
                             connectionFilter = pill.value;
                         }}
-                        class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all border
+                        class="flex items-center gap-1.5 min-h-10 px-3 py-2 rounded-lg text-sm font-medium transition-colors border
                     {networkFilter === pill.value
-                          ? 'bg-violet-400/20 border-violet-400/40 text-violet-200 shadow-[0_0_12px_rgba(167,139,250,0.2)]'
+                          ? 'bg-primary/10 border-primary/30 text-primary'
                           : 'bg-white/4 border-white/8 text-ink-400 hover:text-white hover:border-white/20'}"
                       >
                         {pill.label}
@@ -4583,7 +4549,7 @@
                           <span
                             class="rounded-full px-1.5 py-0.5 text-[10px] font-bold
                       {networkFilter === pill.value
-                              ? 'bg-violet-400/30 text-violet-100'
+                              ? 'bg-primary/10 text-primary'
                               : 'bg-white/10 text-ink-300'}">{pill.count}</span
                           >
                         {/if}
@@ -4602,82 +4568,22 @@
                     />
                   </div>
                 {:else if networkFilter === "matches" && !hasCompletedProfile}
-                  <!-- ─── PROFILE STAGE IN NETWORK TAB ─── -->
-                  <div class="mx-auto max-w-5xl animate-slide-up my-4">
-                    <div
-                      class="glass rounded-3xl border border-violet-400/15 overflow-hidden"
-                    >
-                      <div
-                        class="h-1 bg-gradient-to-r from-violet-400 via-cyan-400/70 to-transparent"
-                      ></div>
-                      <div class="p-5 sm:p-6 space-y-4">
+                  <!-- Networking profile -->
+                  <div class="mx-auto my-4 max-w-3xl animate-slide-up">
+                    <div class="workspace-panel">
+                      <div class="space-y-4 p-5 sm:p-6">
                         {#if profileFillMode === "ai"}
-                          <!-- ── AI Auto-Fill Mode ── -->
                           <div class="space-y-2">
-                            <Badge
-                              variant="secondary"
-                              class="gap-2 border-violet-400/20 bg-violet-400/8 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-violet-200"
-                            >
-                              <Brain size={12} class="text-violet-300" />
-                              AI onboarding
-                            </Badge>
-                            <div class="space-y-2">
-                              <h1
-                                class="workspace-title"
-                              >
-                                ✨ Magic AI Profile Auto-Fill
-                              </h1>
-                              <p
-                                class="max-w-xl text-sm leading-6 text-ink-300"
-                              >
-                                Paste a short bio or LinkedIn blurb. The AI will
-                                turn it into a networking profile for review.
-                              </p>
-                            </div>
+                            <h3 class="text-xl font-semibold">Draft your networking profile</h3>
+                            <p class="text-sm leading-6 text-ink-300">Share a short bio, résumé summary or LinkedIn introduction. You can review and edit the draft before saving.</p>
                           </div>
-
-                          <div class="mx-auto w-full max-w-2xl space-y-3">
-                            <div
-                              class="rounded-2xl border border-white/8 bg-white/4 px-3 py-2"
-                            >
-                              <p
-                                class="text-[10px] font-bold uppercase tracking-widest text-cyan-300"
-                              >
-                                Examples you can paste
-                              </p>
-                              <div
-                                class="mt-2 flex flex-wrap gap-2 text-[11px] leading-5 text-ink-300"
-                              >
-                                <span
-                                  class="rounded-full border border-white/8 bg-white/5 px-2.5 py-1"
-                                  >LinkedIn About</span
-                                >
-                                <span
-                                  class="rounded-full border border-white/8 bg-white/5 px-2.5 py-1"
-                                  >Resume summary</span
-                                >
-                                <span
-                                  class="rounded-full border border-white/8 bg-white/5 px-2.5 py-1"
-                                  >Startup bio</span
-                                >
-                                <span
-                                  class="rounded-full border border-white/8 bg-white/5 px-2.5 py-1"
-                                  >Goals + skills</span
-                                >
-                              </div>
-                            </div>
-
-                            <Label
-                              for="ai-profile-input"
-                              class="text-[10px] font-semibold uppercase tracking-widest text-ink-400"
-                            >
-                              Your background
-                            </Label>
+                          <div class="space-y-3">
+                            <Label for="ai-profile-input" class="text-sm font-medium">Your background</Label>
                             <textarea
                               id="ai-profile-input"
                               bind:value={aiProfileText}
-                              placeholder={`Hi, I'm Ravi.\n\nI'm a Spring Boot developer with experience building SaaS products and AI applications.\n\nI'm currently building an AI healthcare startup and I'm attending this event to meet technical co-founders, investors and AI engineers.`}
-                              class="min-h-[180px] w-full rounded-2xl border border-white/10 bg-white/4 p-3 text-sm leading-6 text-white placeholder:text-ink-600 shadow-inner outline-none transition focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/15"
+                              placeholder="Describe what you do, your interests and who you’d like to meet…"
+                              class="min-h-[144px] w-full rounded-2xl border border-white/10 bg-white/4 p-3 text-sm leading-6 text-white placeholder:text-ink-500 focus:border-primary"
                             ></textarea>
 
                             {#if aiGenerating}
@@ -4879,7 +4785,7 @@
                         detail="Finding your best networking matches."
                         class="mb-6"
                       />
-                      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      <div class="people-grid">
                         {#each Array(3) as _}
                           <div
                             class="glass card-hover rounded-2xl border border-white/8 h-[350px] animate-pulse bg-white/5"
@@ -4887,7 +4793,7 @@
                         {/each}
                       </div>
                     {:else if refreshingFromDb || loadingSavedMatches}
-                      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      <div class="people-grid">
                         {#each Array(3) as _}
                           <div
                             class="glass card-hover rounded-2xl border border-white/8 h-[350px] animate-pulse bg-white/5"
@@ -4895,7 +4801,7 @@
                         {/each}
                       </div>
                     {:else if $matchesStore.length}
-                      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      <div class="people-grid">
                         {#each $matchesStore as match, i}
                           {@const conn = $connectionsStore.find(
                             (c) =>
@@ -4907,7 +4813,7 @@
                           >
                             <!-- Match strength bar -->
                             <div
-                              class="h-0.5 bg-gradient-to-r from-amber-400 to-cyan-400"
+                              class="h-px bg-border"
                               style="width: {match.matchPercentage ?? 50}%"
                             ></div>
 
@@ -5091,8 +4997,7 @@
                           No matches yet
                         </h3>
                         <p class="text-sm text-ink-400 max-w-xs mx-auto mb-5">
-                          Save your networking profile to generate AI-powered
-                          recommendations.
+                          Select Find Matches to get suggestions based on your profile.
                         </p>
                       </div>
                     {/if}
@@ -5105,7 +5010,7 @@
                     <!-- ── CONNECTIONS views (received / sent / connected / met) ── -->
                   {:else}
                     {#if loadingConnections}
-                      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      <div class="people-grid">
                         {#each Array(3) as _}
                           <div
                             class="glass card-hover rounded-2xl border border-white/8 h-[350px] animate-pulse bg-white/5"
@@ -5113,7 +5018,7 @@
                         {/each}
                       </div>
                     {:else if filteredConnections.length}
-                      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      <div class="people-grid">
                         {#each filteredConnections as conn (conn.id)}
                           <div
                             transition:slide
@@ -5122,7 +5027,7 @@
                             {#if networkFilter === "received"}
                               <!-- Match strength bar styled identical to AI Matches -->
                               <div
-                                class="h-0.5 bg-gradient-to-r from-amber-400 to-cyan-400"
+                                class="h-px bg-border"
                                 style="width: {conn.matchPercentage ?? 50}%"
                               ></div>
 
@@ -5368,7 +5273,7 @@
                     {:else}
                       <div
                         in:fade
-                        class="flex flex-col items-center justify-center p-12 text-center glass rounded-2xl border border-white/5"
+                        class="flex flex-col items-center justify-center p-5 sm:p-10 text-center glass rounded-2xl border border-white/5"
                       >
                         <div
                           class="h-16 w-16 bg-white/5 rounded-full flex items-center justify-center mb-4"
@@ -5486,51 +5391,11 @@
                           AI Matchmaking
                         </Dialog.Title>
                       </Dialog.Header>
-                      <div class="space-y-4 mt-2">
-                        <p class="text-sm leading-6 text-ink-300">
-                          Our AI analyzes your networking profile—what you do,
-                          who you want to meet, and your expectations—and
-                          compares it against every other participant in the
-                          event to find the most synergetic connections.
-                        </p>
-                        <ul class="space-y-3">
-                          <li
-                            class="flex items-start gap-3 bg-white/5 rounded-xl p-3 border border-white/5"
-                          >
-                            <span class="text-amber-400 mt-0.5">•</span>
-                            <span class="text-sm text-ink-200 leading-relaxed"
-                              >Generates a compatibility score for each
-                              attendee.</span
-                            >
-                          </li>
-                          <li
-                            class="flex items-start gap-3 bg-white/5 rounded-xl p-3 border border-white/5"
-                          >
-                            <span class="text-amber-400 mt-0.5">•</span>
-                            <span class="text-sm text-ink-200 leading-relaxed"
-                              >Provides a detailed explanation of exactly why
-                              you should connect with them.</span
-                            >
-                          </li>
-                        </ul>
-                        <div
-                          class="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 flex items-start gap-3"
-                        >
-                          <div class="mt-0.5 rounded-full bg-amber-400/10 p-1">
-                            <Sparkles size={14} class="text-amber-300" />
-                          </div>
-                          <div>
-                            <p class="text-sm font-semibold text-amber-100">
-                              Uses 1 AI credit
-                            </p>
-                            <p class="mt-1 text-xs text-ink-400">
-                              Running the matchmaking algorithm against the
-                              attendee list consumes a single AI credit.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                      <div class="flex justify-end gap-3 mt-6">
+                      <Dialog.Description class="text-sm leading-6 text-ink-300">
+                        Compare your profile and goals with other attendees. Each match includes a compatibility score and a reason to connect.
+                      </Dialog.Description>
+                      <p class="text-sm font-medium text-primary">Uses 1 AI credit</p>
+                      <div class="flex flex-wrap justify-end gap-3">
                         <Button
                           variant="outline"
                           class="border-white/10 text-white hover:bg-white/10"
@@ -5539,7 +5404,7 @@
                           Cancel
                         </Button>
                         <Button
-                          class="gap-2 bg-amber-500 text-black hover:bg-amber-600 font-bold"
+                          class="gap-2"
                           onclick={() => {
                             findMatchesModalOpen = false;
                             fetchMatches();
@@ -5667,7 +5532,7 @@
                   detail="Finding your best networking matches."
                   class="mb-6"
                 />
-                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="people-grid">
                   {#each Array(3) as _}
                     <div
                       class="glass card-hover rounded-2xl border border-white/8 h-[350px] animate-pulse bg-white/5"
@@ -5675,7 +5540,7 @@
                   {/each}
                 </div>
               {:else if refreshingFromDb || loadingSavedMatches}
-                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="people-grid">
                   {#each Array(3) as _}
                     <div
                       class="glass card-hover rounded-2xl border border-white/8 h-[350px] animate-pulse bg-white/5"
@@ -5683,7 +5548,7 @@
                   {/each}
                 </div>
               {:else if $matchesStore.length}
-                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="people-grid">
                   {#each $matchesStore as match, i}
                     {@const conn = $connectionsStore.find(
                       (c) =>
@@ -5695,7 +5560,7 @@
                     >
                       <!-- Match strength bar -->
                       <div
-                        class="h-0.5 bg-gradient-to-r from-amber-400 to-cyan-400"
+                        class="h-px bg-border"
                         style="width: {match.matchPercentage ?? 50}%"
                       ></div>
 
@@ -5968,50 +5833,11 @@
                       AI Matchmaking
                     </Dialog.Title>
                   </Dialog.Header>
-                  <div class="space-y-4 mt-2">
-                    <p class="text-sm leading-6 text-ink-300">
-                      Our AI analyzes your networking profile—what you do, who
-                      you want to meet, and your expectations—and compares it
-                      against every other participant in the event to find the
-                      most synergetic connections.
-                    </p>
-                    <ul class="space-y-3">
-                      <li
-                        class="flex items-start gap-3 bg-white/5 rounded-xl p-3 border border-white/5"
-                      >
-                        <span class="text-amber-400 mt-0.5">•</span>
-                        <span class="text-sm text-ink-200 leading-relaxed"
-                          >Generates a compatibility score for each attendee.</span
-                        >
-                      </li>
-                      <li
-                        class="flex items-start gap-3 bg-white/5 rounded-xl p-3 border border-white/5"
-                      >
-                        <span class="text-amber-400 mt-0.5">•</span>
-                        <span class="text-sm text-ink-200 leading-relaxed"
-                          >Provides a detailed explanation of exactly why you
-                          should connect with them.</span
-                        >
-                      </li>
-                    </ul>
-                    <div
-                      class="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 flex items-start gap-3"
-                    >
-                      <div class="mt-0.5 rounded-full bg-amber-400/10 p-1">
-                        <Sparkles size={14} class="text-amber-300" />
-                      </div>
-                      <div>
-                        <p class="text-sm font-semibold text-amber-100">
-                          Uses 1 AI credit
-                        </p>
-                        <p class="mt-1 text-xs text-ink-400">
-                          Running the matchmaking algorithm against the attendee
-                          list consumes a single AI credit.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="flex justify-end gap-3 mt-6">
+                  <Dialog.Description class="text-sm leading-6 text-ink-300">
+                        Compare your profile and goals with other attendees. Each match includes a compatibility score and a reason to connect.
+                      </Dialog.Description>
+                      <p class="text-sm font-medium text-primary">Uses 1 AI credit</p>
+                      <div class="flex flex-wrap justify-end gap-3">
                     <Button
                       variant="outline"
                       class="border-white/10 text-white hover:bg-white/10"
@@ -6020,7 +5846,7 @@
                       Cancel
                     </Button>
                     <Button
-                      class="gap-2 bg-amber-500 text-black hover:bg-amber-600 font-bold"
+                      class="gap-2"
                       onclick={() => {
                         findMatchesModalOpen = false;
                         fetchMatches();
@@ -6105,7 +5931,7 @@
               </div>
 
               {#if loadingConnections}
-                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="people-grid">
                   {#each Array(3) as _}
                     <div
                       class="glass card-hover rounded-2xl border border-white/8 h-[350px] animate-pulse bg-white/5"
@@ -6113,7 +5939,7 @@
                   {/each}
                 </div>
               {:else if filteredConnections.length}
-                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="people-grid">
                   {#each filteredConnections as conn (conn.id)}
                     <div
                       transition:slide
@@ -6214,7 +6040,7 @@
               {:else}
                 <div
                   in:fade
-                  class="flex flex-col items-center justify-center p-12 text-center glass rounded-2xl border border-white/5"
+                  class="flex flex-col items-center justify-center p-5 sm:p-10 text-center glass rounded-2xl border border-white/5"
                 >
                   <div
                     class="h-16 w-16 bg-white/5 rounded-full flex items-center justify-center mb-4"
@@ -6236,7 +6062,10 @@
                   currentEvent?.end_time &&
                     new Date(currentEvent.end_time) < new Date(),
                 )}
-                {#await import("$lib/components/venue-map.svelte") then module}<svelte:component this={module.default}
+                {#await import("$lib/components/venue-map.svelte")}
+                  <p role="status">Loading venue map…</p>
+                {:then module}
+                  <svelte:component this={module.default}
                   isOrganizer={data.isOrganizer && !isEventEnded}
                   initialZones={currentEvent.venue_map}
                   currentLocation={venueLocation}
@@ -6245,7 +6074,10 @@
                     venueLocation = e.detail;
                   }}
                   on:saveMap={handleSaveMap}
-                />{/await}
+                  />
+                {:catch}
+                  <p role="alert">Couldn’t load the venue map. Reopen this tab to retry.</p>
+                {/await}
               {:else}
                 <div
                   class="glass rounded-2xl border border-white/8 p-12 text-center flex flex-col items-center justify-center"
@@ -6295,7 +6127,7 @@
                     <Clock size={18} class="shrink-0 text-indigo-400 mt-0.5" />
                     <div>
                       <p class="font-bold text-sm text-indigo-300">
-                        🔴 Event is Currently Live
+                        Event in progress
                       </p>
                       <p class="text-ink-400 mt-0.5 leading-relaxed">
                         Start time is locked while the event is live, but you
@@ -6315,7 +6147,7 @@
                     <h2 class="text-base font-bold text-white">
                       General Settings
                     </h2>
-                    <p class="text-xs text-ink-500 mt-0.5">
+                    <p class="text-[13px] leading-5 text-ink-400 mt-0.5">
                       Basic information about your event.
                     </p>
                   </div>
@@ -6323,7 +6155,7 @@
                   <!-- Name -->
                   <div class="space-y-2">
                     <Label
-                      class="text-xs font-semibold uppercase tracking-widest text-ink-400"
+                      class="text-sm font-medium text-ink-200"
                       >Event Name</Label
                     >
                     <Input
@@ -6387,7 +6219,7 @@
 <div class="space-y-4 border-t border-white/6 pt-5">
                     <div>
                       <h3 class="text-sm font-bold text-white">Event images</h3>
-                      <p class="text-xs text-ink-500 mt-0.5">
+                      <p class="text-[13px] leading-5 text-ink-400 mt-0.5">
                         Square logo and optional 16:9 banner. JPG, PNG, or WebP
                         up to 2 MB.
                       </p>
@@ -6511,27 +6343,27 @@
                   <!-- Date & Time Controls -->
                   <div class="space-y-4 border-t border-white/6 pt-4">
                     <div>
-                      <h3 class="text-sm font-bold text-white mb-0.5">
+                      <h3 class="text-base font-semibold text-white mb-1">
                         Date & Time Schedule
                       </h3>
                       <p class="text-xs text-ink-500">
-                        Set event start and end schedule.
+                        Times use your local time zone.
                       </p>
                     </div>
 
-                    <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="schedule-fields">
                       <!-- Start Date & Time -->
                       <div
-                        class="p-4 rounded-xl bg-white/3 border border-white/6 space-y-3 {isEventLive ||
+                        class="p-3 sm:p-4 rounded-xl bg-white/3 space-y-3 {isEventLive ||
                         isEventEnded
                           ? 'opacity-60'
                           : ''}"
                       >
                         <div class="flex items-center justify-between">
                           <Label
-                            class="text-xs font-semibold uppercase tracking-widest text-indigo-400 flex items-center gap-1.5"
+                            class="text-sm font-semibold text-primary flex items-center gap-1.5"
                           >
-                            <CalendarClock size={14} /> Start Schedule
+                            <CalendarClock size={14} /> Start
                             {#if isEventLive}
                               <span
                                 class="text-[10px] text-amber-400 font-bold ml-1"
@@ -6544,13 +6376,13 @@
                               <button
                                 type="button"
                                 onclick={() => setStartDateQuick("today")}
-                                class="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-indigo-300 transition-colors"
+                                class="min-h-8 px-2 rounded-md bg-white/5 hover:bg-white/10 text-indigo-300 transition-colors"
                                 >Today</button
                               >
                               <button
                                 type="button"
                                 onclick={() => setStartDateQuick("tomorrow")}
-                                class="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-indigo-300 transition-colors"
+                                class="min-h-8 px-2 rounded-md bg-white/5 hover:bg-white/10 text-indigo-300 transition-colors"
                                 >Tomorrow</button
                               >
                             </div>
@@ -6558,7 +6390,7 @@
                         </div>
 
                         <div>
-                          <span class="text-[11px] text-ink-500 block mb-1"
+                          <span class="text-xs text-ink-400 block mb-1.5"
                             >Start Date</span
                           >
                           <button
@@ -6580,7 +6412,7 @@
                         </div>
 
                         <div>
-                          <span class="text-[11px] text-ink-500 block mb-1"
+                          <span class="text-xs text-ink-400 block mb-1.5"
                             >Start Time</span
                           >
                           <button
@@ -6604,26 +6436,26 @@
 
                       <!-- End Date & Time -->
                       <div
-                        class="p-4 rounded-xl bg-white/3 border border-white/6 space-y-3"
+                        class="p-3 sm:p-4 rounded-xl bg-white/3 space-y-3"
                       >
                         <div class="flex items-center justify-between">
                           <Label
-                            class="text-xs font-semibold uppercase tracking-widest text-indigo-400 flex items-center gap-1.5"
+                            class="text-sm font-semibold text-primary flex items-center gap-1.5"
                           >
-                            <CalendarClock size={14} /> End Schedule
+                            <CalendarClock size={14} /> End
                           </Label>
                           {#if !isEventEnded}
                             <div class="flex gap-1.5 text-[11px]">
                               <button
                                 type="button"
                                 onclick={() => setEndDateQuick("sameday")}
-                                class="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-indigo-300 transition-colors"
+                                class="min-h-8 px-2 rounded-md bg-white/5 hover:bg-white/10 text-indigo-300 transition-colors"
                                 >Same Day</button
                               >
                               <button
                                 type="button"
                                 onclick={() => setEndDateQuick("nextday")}
-                                class="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-indigo-300 transition-colors"
+                                class="min-h-8 px-2 rounded-md bg-white/5 hover:bg-white/10 text-indigo-300 transition-colors"
                                 >Next Day</button
                               >
                             </div>
@@ -6631,7 +6463,7 @@
                         </div>
 
                         <div>
-                          <span class="text-[11px] text-ink-500 block mb-1"
+                          <span class="text-xs text-ink-400 block mb-1.5"
                             >End Date</span
                           >
                           <button
@@ -6653,7 +6485,7 @@
                         </div>
 
                         <div>
-                          <span class="text-[11px] text-ink-500 block mb-1"
+                          <span class="text-xs text-ink-400 block mb-1.5"
                             >End Time</span
                           >
                           <button
@@ -6697,7 +6529,7 @@
                   {#if settingsEventFormat === "online" || settingsEventFormat === "hybrid"}
                     <div class="space-y-4 pt-2 border-t border-white/6">
                       <div>
-                        <h3 class="text-sm font-bold text-white mb-0.5">
+                        <h3 class="text-base font-semibold text-white mb-1">
                           Online Meeting
                         </h3>
                         <p class="text-xs text-ink-500">
@@ -6727,7 +6559,7 @@
                   {#if settingsEventFormat !== "online"}
                     <div class="space-y-4 pt-2 border-t border-white/6">
                       <div>
-                        <h3 class="text-sm font-bold text-white mb-0.5">
+                        <h3 class="text-base font-semibold text-white mb-1">
                           Location & Venue
                         </h3>
                         <p class="text-xs text-ink-500">
@@ -6787,7 +6619,7 @@
                           <p class="text-sm font-semibold text-white">
                             Show in discovery
                           </p>
-                          <p class="text-xs text-ink-500 mt-0.5">
+                          <p class="text-[13px] leading-5 text-ink-400 mt-0.5">
                             {settingsIsPublic
                               ? "Public — anyone can find this event on the discovery page."
                               : "Private — this event will not appear on the discovery page."}
@@ -6799,7 +6631,7 @@
                         disabled={isEventEnded}
                         onclick={() => (settingsIsPublic = !settingsIsPublic)}
                         class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {settingsIsPublic
-                          ? 'bg-emerald-500'
+                          ? 'bg-primary'
                           : 'bg-white/10'} disabled:opacity-50"
                         role="switch"
                         aria-checked={settingsIsPublic}
@@ -6826,7 +6658,7 @@
                           <p class="text-sm font-semibold text-white">
                             Allow joining after the event starts
                           </p>
-                          <p class="text-xs text-ink-500 mt-0.5">
+                          <p class="text-[13px] leading-5 text-ink-400 mt-0.5">
                             {settingsAllowJoinAfterStart
                               ? "Attendees can register while the event is live."
                               : "Registration closes automatically when the event starts."}
@@ -6840,7 +6672,7 @@
                           (settingsAllowJoinAfterStart =
                             !settingsAllowJoinAfterStart)}
                         class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {settingsAllowJoinAfterStart
-                          ? 'bg-amber-500'
+                          ? 'bg-primary'
                           : 'bg-white/10'} disabled:opacity-50"
                         role="switch"
                         aria-checked={settingsAllowJoinAfterStart}
@@ -6858,9 +6690,9 @@
                       <div class="flex items-center justify-between gap-4">
                         <div>
                           <p class="text-sm font-semibold text-white">Attendee registration limit</p>
-                          <p class="text-xs text-ink-500 mt-0.5">Stop registration once the maximum number of attendees is reached.</p>
+                          <p class="text-[13px] leading-5 text-ink-400 mt-0.5">Stop registration once the maximum number of attendees is reached.</p>
                         </div>
-                        <button type="button" disabled={isEventEnded} onclick={() => (settingsIsAttendeesRegisterLimited = !settingsIsAttendeesRegisterLimited)} class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {settingsIsAttendeesRegisterLimited ? 'bg-rose-500' : 'bg-white/10'} disabled:opacity-50" role="switch" aria-checked={settingsIsAttendeesRegisterLimited} aria-label="Limit attendee registrations">
+                        <button type="button" disabled={isEventEnded} onclick={() => (settingsIsAttendeesRegisterLimited = !settingsIsAttendeesRegisterLimited)} class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {settingsIsAttendeesRegisterLimited ? 'bg-primary' : 'bg-white/10'} disabled:opacity-50" role="switch" aria-checked={settingsIsAttendeesRegisterLimited} aria-label="Limit attendee registrations">
                           <span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 {settingsIsAttendeesRegisterLimited ? 'translate-x-5' : 'translate-x-0'}"></span>
                         </button>
                       </div>
@@ -6884,7 +6716,7 @@
                           <p class="text-sm font-semibold text-white">
                             Enable Networking
                           </p>
-                          <p class="text-xs text-ink-500 mt-0.5">
+                          <p class="text-[13px] leading-5 text-ink-400 mt-0.5">
                             Show the Network tab with AI matches and
                             connections.
                           </p>
@@ -6897,7 +6729,7 @@
                           (settingsIsNetworkEnabled =
                             !settingsIsNetworkEnabled)}
                         class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {settingsIsNetworkEnabled
-                          ? 'bg-violet-500'
+                          ? 'bg-primary'
                           : 'bg-white/10'} disabled:opacity-50"
                         role="switch"
                         aria-checked={settingsIsNetworkEnabled}
@@ -6924,7 +6756,7 @@
                           <p class="text-sm font-semibold text-white">
                             Enable Announcements
                           </p>
-                          <p class="text-xs text-ink-500 mt-0.5">
+                          <p class="text-[13px] leading-5 text-ink-400 mt-0.5">
                             Show the Announcements tab to broadcast updates to
                             attendees.
                           </p>
@@ -6937,7 +6769,7 @@
                           (settingsIsAnnouncementsEnabled =
                             !settingsIsAnnouncementsEnabled)}
                         class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {settingsIsAnnouncementsEnabled
-                          ? 'bg-rose-500'
+                          ? 'bg-primary'
                           : 'bg-white/10'} disabled:opacity-50"
                         role="switch"
                         aria-checked={settingsIsAnnouncementsEnabled}
@@ -6965,7 +6797,7 @@
                             <p class="text-sm font-semibold text-white">
                               Enable Venue Map
                             </p>
-                            <p class="text-xs text-ink-500 mt-0.5">
+                            <p class="text-[13px] leading-5 text-ink-400 mt-0.5">
                               Show the interactive venue map tab to attendees.
                             </p>
                           </div>
@@ -6976,7 +6808,7 @@
                           onclick={() =>
                             (settingsIsVenueEnabled = !settingsIsVenueEnabled)}
                           class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {settingsIsVenueEnabled
-                            ? 'bg-cyan-500'
+                            ? 'bg-primary'
                             : 'bg-white/10'} disabled:opacity-50"
                           role="switch"
                           aria-checked={settingsIsVenueEnabled}
@@ -6997,14 +6829,14 @@
                       <Lock size={16} class="text-amber-400 mt-0.5 shrink-0" />
                       <div>
                         <p class="text-sm font-semibold text-white">Approval Required</p>
-                        <p class="text-xs text-ink-500 mt-0.5">New attendees must be approved before joining.</p>
+                        <p class="text-[13px] leading-5 text-ink-400 mt-0.5">New attendees must be approved before joining.</p>
                       </div>
                     </div>
                     <button
                       type="button"
                       disabled={isEventEnded}
                       onclick={() => (settingsIsApprovalRequired = !settingsIsApprovalRequired)}
-                      class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {settingsIsApprovalRequired ? 'bg-amber-500' : 'bg-white/10'} disabled:opacity-50"
+                      class="relative shrink-0 w-11 h-6 rounded-full transition-colors duration-200 {settingsIsApprovalRequired ? 'bg-primary' : 'bg-white/10'} disabled:opacity-50"
                       role="switch"
                       aria-checked={settingsIsApprovalRequired}
                       aria-label="Approval Required"
@@ -7120,29 +6952,10 @@
 
               <!-- Host Timeline Tab -->
               <Tabs.Content value="timeline" class="mt-4 space-y-6">
-                <!-- Header Card -->
-                <div
-                  class="glass rounded-2xl border border-white/8 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-                >
-                  <div>
-                    <div class="flex items-center gap-2 mb-1">
-                      <CalendarClock size={20} class="text-amber-400" />
-                      <h2 class="text-xl font-bold text-white">
-                        Event Timeline &amp; Schedule
-                      </h2>
-                    </div>
-                    <p class="text-xs text-ink-400">
-                      Manage sessions, keynote talks, workshops, and agenda for
-                      your event attendees.
-                    </p>
-                  </div>
-
-                  <Button
-                    onclick={openCreateTimelineModal}
-                    class="gap-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold px-4 py-2 text-xs rounded-xl shadow-[0_0_15px_rgba(251,191,36,0.3)] transition-all"
-                  >
-                    <Plus size={16} />
-                    Add Session
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <h2 class="text-xl font-semibold">Event schedule</h2>
+                  <Button onclick={openCreateTimelineModal} class="gap-2">
+                    <Plus size={16} /> Add session
                   </Button>
                 </div>
 
@@ -7280,11 +7093,9 @@
 
         <!-- Create / Edit Timeline Session Modal -->
         {#if timelineModalOpen}
-          <div
-            class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-fade-in"
-          >
+          <ModalSurface labelledBy="timelineModalOpen-heading" wide dismiss={() => (timelineModalOpen = false)}>
             <div
-              class="glass rounded-2xl border border-white/10 p-5 sm:p-7 max-w-xl sm:max-w-2xl w-full max-h-[88vh] flex flex-col shadow-2xl bg-neutral-950/95 overflow-hidden"
+              class="glass rounded-2xl border border-white/10 p-5 sm:p-7 max-w-xl sm:max-w-2xl w-full max-h-[88dvh] flex flex-col shadow-2xl bg-neutral-950/95 overflow-hidden"
             >
               <!-- Fixed Header -->
               <div
@@ -7297,7 +7108,7 @@
                     <CalendarClock size={20} />
                   </div>
                   <div>
-                    <h3 class="text-base font-bold text-white leading-tight">
+                    <h3 id="timelineModalOpen-heading" class="text-base font-bold text-white leading-tight">
                       {editingTimelineItem
                         ? "Edit Schedule Session"
                         : "Add Schedule Session"}
@@ -7309,7 +7120,7 @@
                 </div>
                 <button
                   type="button"
-                  onclick={() => (timelineModalOpen = false)}
+                  aria-label="Close schedule session" onclick={() => (timelineModalOpen = false)}
                   class="text-ink-400 hover:text-white p-2 rounded-xl hover:bg-white/5 transition-colors"
                 >
                   <X size={18} />
@@ -7327,7 +7138,7 @@
 
               <!-- Inner Scrollable Form Content -->
               <div
-                class="flex-1 overflow-y-auto py-5 pl-1 pr-4 sm:pr-5 space-y-5 text-left scrollbar-thin"
+                class="flex-1 overflow-y-auto py-4 px-1 sm:pr-4 space-y-4 text-left scrollbar-thin"
               >
                 <!-- Title -->
                 <div class="space-y-2">
@@ -7336,7 +7147,7 @@
                   >
                   <Input
                     bind:value={timelineTitle}
-                    placeholder="e.g., Keynote: The Future of AI in Networking"
+                    placeholder="Opening keynote"
                     class="bg-white/5 border-white/10 text-sm text-white placeholder:text-ink-500 focus:border-amber-400/50 h-10 w-full"
                   />
                 </div>
@@ -7358,7 +7169,7 @@
                         <button
                           type="button"
                           onclick={() => (timelineCategory = sug)}
-                          class="text-xs px-2.5 py-0.5 rounded-full border transition-all whitespace-nowrap shrink-0 cursor-pointer {timelineCategory
+                          class="text-xs px-2.5 min-h-9 rounded-lg border transition-all whitespace-nowrap shrink-0 cursor-pointer {timelineCategory
                             ?.toLowerCase()
                             .trim() === sug.toLowerCase().trim()
                             ? 'bg-amber-400/20 border-amber-400/50 text-amber-300 font-semibold'
@@ -7385,7 +7196,7 @@
                           <button
                             type="button"
                             onclick={() => (timelineLocation = z.name)}
-                            class="text-xs px-2.5 py-0.5 rounded-full border transition-all whitespace-nowrap shrink-0 cursor-pointer {timelineLocation
+                            class="text-xs px-2.5 min-h-9 rounded-lg border transition-all whitespace-nowrap shrink-0 cursor-pointer {timelineLocation
                               ?.toLowerCase()
                               .trim() === z.name.toLowerCase().trim()
                               ? 'bg-amber-400/20 border-amber-400/50 text-amber-300 font-semibold'
@@ -7398,41 +7209,16 @@
                   </div>
                 </div>
 
-                <!-- Venue Map Sync Note -->
-                <div
-                  class="flex items-start gap-3 px-4 py-3.5 rounded-xl bg-blue-500/8 border border-blue-500/20"
-                >
-                  <svg
-                    class="w-4 h-4 mt-0.5 shrink-0 text-blue-400"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                    ><path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                    /></svg
-                  >
-                  <p class="text-xs text-blue-300 leading-relaxed">
-                    <span class="font-semibold text-blue-200"
-                      >Venue Map Sync:</span
-                    >
-                    Set the
-                    <span class="font-semibold text-blue-200"
-                      >Location / Stage</span
-                    > to exactly match a zone name from your Venue Map — this session
-                    will automatically appear inside that block on the map, so attendees
-                    can see what's happening at each location.
-                  </p>
-                </div>
+                {#if currentEvent.is_venue_enabled}
+                  <p class="text-sm text-ink-400">Use a matching zone name to show this session on the venue map.</p>
+                {/if}
 
                 <!-- Session Timing -->
                 <div
                   class="space-y-4 p-4 sm:p-5 bg-white/[0.03] rounded-xl border border-white/10"
                 >
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
                       <span
                         class="text-xs font-bold uppercase tracking-wider text-amber-400"
                         >Session Timing</span
@@ -7441,7 +7227,7 @@
                         <span
                           class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/30 text-amber-300"
                         >
-                          ⏱️ {calculatedDurationText}
+                          {calculatedDurationText}
                         </span>
                       {/if}
                     </div>
@@ -7464,7 +7250,7 @@
                           >5m interval</span
                         >
                       </div>
-                      <div class="grid grid-cols-2 gap-2">
+                      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
                         <!-- Custom Date Button -->
                         <button
                           type="button"
@@ -7504,7 +7290,7 @@
                       <div class="text-xs text-ink-300 font-medium block">
                         End Date & Time
                       </div>
-                      <div class="grid grid-cols-2 gap-2">
+                      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
                         <!-- Custom Date Button -->
                         <button
                           type="button"
@@ -7630,7 +7416,7 @@
                   disabled={savingTimelineItem ||
                     isStartTimeInPast ||
                     isEndTimeBeforeStart}
-                  class="gap-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold px-5 h-10 text-sm rounded-xl shadow-[0_0_14px_rgba(251,191,36,0.25)] transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  class="gap-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold px-5 h-10 text-sm rounded-xl disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {#if savingTimelineItem}
                     <LoaderCircle size={15} class="animate-spin" />
@@ -7642,19 +7428,17 @@
                 </Button>
               </div>
             </div>
-          </div>
+          </ModalSurface>
         {/if}
 
         <!-- Timeline Date Calendar Popover Modal -->
         {#if activeTimelineDatePicker}
-          <div
-            class="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
-          >
+          <ModalSurface labelledBy="activeTimelineDatePicker-heading" dismiss={() => (activeTimelineDatePicker = null)}>
             <div
-              class="glass rounded-2xl border border-white/10 p-6 max-w-sm w-full space-y-4 shadow-2xl bg-neutral-950/95"
+              class="workspace-panel w-full space-y-4 p-4 sm:p-6"
             >
               <div class="flex items-center justify-between">
-                <h3
+                <h3 id="activeTimelineDatePicker-heading"
                   class="text-sm font-bold text-white uppercase tracking-wider"
                 >
                   {activeTimelineDatePicker === "start"
@@ -7663,7 +7447,7 @@
                 </h3>
                 <button
                   type="button"
-                  onclick={() => (activeTimelineDatePicker = null)}
+                  aria-label="Close calendar" onclick={() => (activeTimelineDatePicker = null)}
                   class="text-ink-400 hover:text-white"
                 >
                   <X size={16} />
@@ -7675,7 +7459,7 @@
               >
                 <button
                   type="button"
-                  onclick={prevMonth}
+                  aria-label="Previous month" onclick={prevMonth}
                   class="text-ink-400 hover:text-white p-1"
                 >
                   <ArrowLeft size={16} />
@@ -7686,7 +7470,7 @@
                 </span>
                 <button
                   type="button"
-                  onclick={nextMonth}
+                  aria-label="Next month" onclick={nextMonth}
                   class="text-ink-400 hover:text-white p-1"
                 >
                   <ArrowRight size={16} />
@@ -7738,19 +7522,17 @@
                   : "start date"} are blocked.
               </div>
             </div>
-          </div>
+          </ModalSurface>
         {/if}
 
         <!-- Timeline Clock Time Picker Popover Modal -->
         {#if activeTimelineTimePicker}
-          <div
-            class="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
-          >
+          <ModalSurface labelledBy="activeTimelineTimePicker-heading" dismiss={() => (activeTimelineTimePicker = null)}>
             <div
-              class="glass rounded-2xl border border-white/10 p-6 max-w-sm w-full space-y-5 shadow-2xl bg-neutral-950/95"
+              class="workspace-panel w-full space-y-5 p-4 sm:p-6"
             >
               <div class="flex items-center justify-between">
-                <h3
+                <h3 id="activeTimelineTimePicker-heading"
                   class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2"
                 >
                   <Clock size={16} class="text-amber-400" />
@@ -7760,7 +7542,7 @@
                 </h3>
                 <button
                   type="button"
-                  onclick={() => (activeTimelineTimePicker = null)}
+                  aria-label="Close clock" onclick={() => (activeTimelineTimePicker = null)}
                   class="text-ink-400 hover:text-white"
                 >
                   <X size={16} />
@@ -7881,19 +7663,17 @@
                 </Button>
               </div>
             </div>
-          </div>
+          </ModalSurface>
         {/if}
 
         <!-- Settings Date Calendar Popover Modal -->
         {#if activeDatePicker}
-          <div
-            class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
-          >
+          <ModalSurface labelledBy="activeDatePicker-heading" dismiss={() => (activeDatePicker = null)}>
             <div
-              class="glass rounded-2xl border border-white/10 p-6 max-w-sm w-full space-y-4 shadow-2xl bg-neutral-950/95"
+              class="workspace-panel w-full space-y-4 p-4 sm:p-6"
             >
               <div class="flex items-center justify-between">
-                <h3
+                <h3 id="activeDatePicker-heading"
                   class="text-sm font-bold text-white uppercase tracking-wider"
                 >
                   {activeDatePicker === "start"
@@ -7902,7 +7682,7 @@
                 </h3>
                 <button
                   type="button"
-                  onclick={() => (activeDatePicker = null)}
+                  aria-label="Close calendar" onclick={() => (activeDatePicker = null)}
                   class="text-ink-400 hover:text-white"
                 >
                   <X size={16} />
@@ -7914,7 +7694,7 @@
               >
                 <button
                   type="button"
-                  onclick={prevMonth}
+                  aria-label="Previous month" onclick={prevMonth}
                   class="text-ink-400 hover:text-white p-1"
                 >
                   <ArrowLeft size={16} />
@@ -7925,7 +7705,7 @@
                 </span>
                 <button
                   type="button"
-                  onclick={nextMonth}
+                  aria-label="Next month" onclick={nextMonth}
                   class="text-ink-400 hover:text-white p-1"
                 >
                   <ArrowRight size={16} />
@@ -7977,19 +7757,17 @@
                   : "start date"} are blocked.
               </div>
             </div>
-          </div>
+          </ModalSurface>
         {/if}
 
         <!-- Settings Clock Time Picker Popover Modal -->
         {#if activeTimePicker}
-          <div
-            class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
-          >
+          <ModalSurface labelledBy="activeTimePicker-heading" dismiss={() => (activeTimePicker = null)}>
             <div
-              class="glass rounded-2xl border border-white/10 p-6 max-w-sm w-full space-y-5 shadow-2xl bg-neutral-950/95"
+              class="workspace-panel w-full space-y-5 p-4 sm:p-6"
             >
               <div class="flex items-center justify-between">
-                <h3
+                <h3 id="activeTimePicker-heading"
                   class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2"
                 >
                   <Clock size={16} class="text-indigo-400" />
@@ -7999,7 +7777,7 @@
                 </h3>
                 <button
                   type="button"
-                  onclick={() => (activeTimePicker = null)}
+                  aria-label="Close clock" onclick={() => (activeTimePicker = null)}
                   class="text-ink-400 hover:text-white"
                 >
                   <X size={16} />
@@ -8086,7 +7864,7 @@
                 Apply Time
               </Button>
             </div>
-          </div>
+          </ModalSurface>
         {/if}
       </div>
     {/if}
@@ -8507,7 +8285,7 @@
               disabled={savingAnnouncement ||
                 !announcementTitle.trim() ||
                 !announcementContent.trim()}
-              class="gap-2 bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white font-semibold text-xs px-5 h-9"
+              class="gap-2 font-semibold"
             >
               {#if savingAnnouncement}
                 <LoaderCircle size={14} class="animate-spin" /> Saving…

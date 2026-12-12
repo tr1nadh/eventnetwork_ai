@@ -6,6 +6,7 @@
   import { cubicOut } from 'svelte/easing';
 
   let permissionState = 'granted'; // optimistic — no flash on SSR
+  const prefersReducedMotion = browser && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let dismissed = false;
   let showPopover = false; // shown when state is 'denied' and user clicks
 
@@ -46,27 +47,28 @@
 
   onMount(() => {
     readPermission();
-    document.addEventListener('visibilitychange', () => {
+    const onVisibilityChange = () => {
       if (!document.hidden) readPermission();
-    });
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   });
 </script>
 
 <!-- Click-outside to close popover -->
 {#if showPopover}
-  <!-- svelte-ignore a11y-no-static-element-interactions -->
-  <div
+  <button type="button" aria-label="Dismiss notification help"
     class="popover-backdrop"
     onclick={() => { showPopover = false; }}
-    transition:fade={{ duration: 120 }}
-  ></div>
+    transition:fade={{ duration: prefersReducedMotion ? 0 : 120 }}
+  ></button>
 {/if}
 
 {#if shouldShow}
   <div
     class="notif-wrap"
-    in:fly={{ y: -10, duration: 280, easing: cubicOut }}
-    out:fly={{ y: -10, duration: 200, easing: cubicOut }}
+    in:fly={{ y: -10, duration: prefersReducedMotion ? 0 : 180, easing: cubicOut }}
+    out:fly={{ y: -10, duration: prefersReducedMotion ? 0 : 200, easing: cubicOut }}
   >
     <button
       class="notif-btn"
@@ -95,8 +97,8 @@
         class="notif-popover"
         role="dialog"
         aria-label="How to enable notifications"
-        in:fly={{ y: -6, duration: 200, easing: cubicOut }}
-        out:fly={{ y: -6, duration: 150, easing: cubicOut }}
+        in:fly={{ y: -6, duration: prefersReducedMotion ? 0 : 200, easing: cubicOut }}
+        out:fly={{ y: -6, duration: prefersReducedMotion ? 0 : 150, easing: cubicOut }}
       >
         <div class="popover-header">
           <span class="popover-title">Enable notifications</span>

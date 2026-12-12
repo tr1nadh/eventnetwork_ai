@@ -1,27 +1,18 @@
 <script>
+  import { onDestroy } from "svelte";
+  import EventListItem from "$lib/components/event-list-item.svelte";
   import {
-    ArrowRight,
     Sparkles,
     Plus,
-    Link as LinkIcon,
-    Copy,
-    CheckCheck,
-    CalendarClock,
     Search,
     RefreshCw,
-    Crown,
-    Globe,
-    MapPin,
-    Lock,
     ChevronLeft,
     ChevronRight,
-    LoaderCircle,
   } from "@lucide/svelte";
   import Sidebar from "$lib/components/sidebar.svelte";
   import PageShell from "$lib/components/page-shell.svelte";
   import { createSupabaseBrowserClient } from "$lib/supabase/client";
   import { Button } from "$lib/components/ui/button/index.js";
-  import { Badge } from "$lib/components/ui/badge/index.js";
   import { Input } from "$lib/components/ui/input/index.js";
   import { goto, invalidateAll } from "$app/navigation";
   import { browser } from "$app/environment";
@@ -73,25 +64,6 @@
   $: if (data.filter !== _lastFilter) {
     _lastFilter = data.filter;
     statusFilter = "all";
-  }
-
-  function formatEventDateRange(start, end) {
-    if (!start) return "";
-    const startDate = new Date(start);
-    const startDateStr = startDate.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-    const startTimeStr = startDate.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-    if (!end) return `${startDateStr}, ${startTimeStr}`;
-    const endDate = new Date(end);
-    const endDateStr = endDate.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-    const endTimeStr = endDate.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-    // Check if start and end are on different days
-    const sameDay = startDate.getFullYear() === endDate.getFullYear() &&
-                    startDate.getMonth() === endDate.getMonth() &&
-                    startDate.getDate() === endDate.getDate();
-    if (sameDay) {
-      return `${startDateStr} • ${startTimeStr} - ${endTimeStr}`;
-    }
-    return `${startDateStr}, ${startTimeStr} – ${endDateStr}, ${endTimeStr}`;
   }
 
   function getEventStatus(event) {
@@ -157,14 +129,17 @@
   }
 
   function applyFilter(f) {
+    clearTimeout(searchTimeout);
     const params = new URLSearchParams(window.location.search);
     params.set("filter", f);
     params.delete("page");
     if (searchQuery) params.set("q", searchQuery);
+    else params.delete("q");
     goto(`?${params.toString()}`, { keepFocus: true, noScroll: true });
   }
 
   let searchTimeout;
+  onDestroy(() => clearTimeout(searchTimeout));
 
   function handleInput() {
     clearTimeout(searchTimeout);
@@ -216,7 +191,7 @@
   <main class="workspace-page event-collection">
     <!-- Page header -->
     <div
-      class="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between animate-slide-up"
+      class="mb-6 flex flex-wrap items-center justify-between gap-3 animate-slide-up"
     >
       <div>
         <h1 class="workspace-title">Events</h1>
@@ -228,7 +203,7 @@
           onclick={refreshEvents}
           class="gap-2 border-white/10 bg-white/5 hover:bg-white/10 text-white"
           disabled={refreshing || navigatingHere}
-          title="Refresh events list"
+          title="Refresh events list" aria-label="Refresh events list"
         >
           <RefreshCw size={15} class={refreshing ? "animate-spin" : ""} />
           <span class="hidden sm:inline">Refresh</span>
@@ -247,7 +222,7 @@
 
     <!-- Filters and Search -->
     <div
-      class="mb-6 flex flex-col sm:flex-row gap-4 animate-slide-up sm:items-center justify-between"
+      class="mb-3 flex flex-wrap items-center justify-between gap-3"
     >
       <div
         class="flex items-center gap-2 p-1 glass rounded-xl border border-white/8 transition-opacity duration-200"
@@ -286,14 +261,14 @@
         </button>
       </div>
 
-      <form onsubmit={applySearch} class="relative w-full sm:w-64">
+      <form onsubmit={applySearch} class="relative w-full sm:max-w-xs">
         <Search
           class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-500"
         />
         <Input
           type="search"
           aria-label="Search your events"
-          placeholder="Search events..."
+          placeholder="Search events…"
           bind:value={searchQuery}
           oninput={handleInput}
           class="pl-9 bg-white/5 border-white/10 text-white h-10 w-full"
@@ -302,7 +277,7 @@
     </div>
 
     <!-- Sub-filters (always visible) -->
-    <div class="mb-6 flex flex-wrap gap-2 animate-slide-up">
+    <div class="status-tabs">
       {#each [
         { value: 'all', label: 'All' },
         { value: 'live', label: 'Live' },
@@ -310,9 +285,6 @@
         { value: 'archived', label: 'Archived' }
       ] as statusOpt}
         <button
-          class="rounded-lg px-3.5 py-1.5 text-xs font-semibold border transition duration-200 {statusFilter === statusOpt.value
-            ? 'bg-amber-400/20 text-amber-300 border-amber-400/35 shadow-sm shadow-amber-400/10'
-            : 'border-white/8 text-ink-400 hover:text-white hover:border-white/15 hover:bg-white/4'}"
           aria-pressed={statusFilter === statusOpt.value}
           onclick={() => statusFilter = statusOpt.value}
         >
@@ -322,13 +294,13 @@
     </div>
 
     <!-- Events grid -->
-    <div class="animate-slide-up-delay-1">
+    <div class="animate-fade-in">
       {#if loadingEvents || navigatingHere}
         <p class="sr-only" role="status">Loading events</p>
         <!-- Skeleton card grid -->
         <div class="events-grid">
           {#each Array(6) as _}
-            <div class="glass rounded-2xl border border-white/8 animate-pulse event-card-skeleton">
+            <div class="animate-pulse event-card-skeleton">
               <div class="skeleton-header"></div>
               <div class="p-5 space-y-3">
                 <div class="h-5 w-3/4 rounded-lg bg-white/10"></div>
@@ -351,122 +323,10 @@
         <div class="events-grid">
           {#each filteredEvents as event}
             {@const status = getEventStatus(event)}
-            <div class="event-card glass card-hover rounded-2xl border"
-              class:border-rose-400-20={status === 'live'}
-              class:border-cyan-400-20={status === 'upcoming'}
-              class:border-white-8={status === 'archived'}
-            >
-              <!-- Card top accent bar + status -->
-              <div class="card-accent" class:accent-live={status === 'live'} class:accent-upcoming={status === 'upcoming'} class:accent-archived={status === 'archived'}></div>
-
-              <!-- Card body -->
-              <div class="card-body">
-                <!-- Status + format + role badges -->
-                <div class="flex flex-wrap items-center gap-1.5 mb-3">
-                  {#if status === 'live'}
-                    <span class="status-badge status-live">
-                      <span class="status-dot bg-rose-400 animate-pulse"></span>
-                      Live
-                    </span>
-                  {:else if status === 'upcoming'}
-                    <span class="status-badge status-upcoming">
-                      <span class="status-dot bg-primary"></span>
-                      Upcoming
-                    </span>
-                  {:else}
-                    <span class="status-badge status-archived">
-                      <span class="status-dot bg-slate-500"></span>
-                      Archived
-                    </span>
-                  {/if}
-
-                  {#if event.event_format}
-                    <span class="format-badge">
-                      {#if event.event_format === 'online'}
-                        <Globe size={10} class="text-cyan-400" /> Online
-                      {:else if event.event_format === 'hybrid'}
-                        <Globe size={10} class="text-amber-400" /> Hybrid
-                      {:else}
-                        <MapPin size={10} class="text-amber-400" /> Offline
-                      {/if}
-                    </span>
-                  {/if}
-
-                  {#if event.created_by === data.user?.id}
-                    <span class="hosting-badge">
-                      <Crown size={10} class="text-amber-300" />
-                      Hosting
-                    </span>
-                  {:else if event.joined}
-                    <span class="joined-badge">
-                      <CheckCheck size={10} class="text-emerald-400" />
-                      Joined
-                    </span>
-                  {/if}
-
-                  {#if event.is_approval_required}
-                    <span class="approval-badge" title="Approval required by host">
-                      <Lock size={10} class="text-amber-300" />
-                      Approval
-                    </span>
-                  {/if}
-                </div>
-
-                <!-- Title -->
-                <div class="mb-2 flex items-center gap-2">
-                  <h2 class="card-title mb-0">{event.name}</h2>
-                </div>
-
-                <!-- Description -->
-                <p class="card-desc">
-                  {event.description ?? 'No description added yet.'}
-                </p>
-
-                {#if event.location}
-                  <p class="mt-2 text-[11px] text-ink-400 flex items-center gap-1 truncate">
-                    <MapPin size={11} class="text-amber-400 shrink-0" />
-                    <span class="truncate">{event.location}</span>
-                  </p>
-                {/if}
-              </div>
-
-              <!-- Card footer -->
-              <div class="card-footer">
-                <div class="card-meta">
-                  <span class="meta-date">
-                    <CalendarClock size={11} />
-                    {event.start_time ? formatEventDateRange(event.start_time, event.end_time) : new Date(event.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                  </span>
-                  <button
-                    id="copy-link-{event.slug}"
-                    onclick={() => copySlug(event.slug)}
-                    class="copy-btn"
-                    title="Copy event link"
-                  >
-                    {#if copiedSlug === event.slug}
-                      <CheckCheck size={11} class="text-emerald-400" />
-                      Copied!
-                    {:else}
-                      <Copy size={11} />
-                      /{event.slug}
-                    {/if}
-                  </button>
-                </div>
-                <Button
-                  id="open-event-{event.slug}"
-                  onclick={() => openEvent(event.slug)}
-                  disabled={Boolean(openingSlug)}
-                  class="card-view-btn gap-1.5 text-xs px-3 py-1.5 h-auto"
-                >
-                  View
-                  {#if openingSlug === event.slug}
-                    <LoaderCircle size={13} class="animate-spin" />
-                  {:else}
-                    <ArrowRight size={13} />
-                  {/if}
-                </Button>
-              </div>
-            </div>
+            <EventListItem
+              {event} {status} userId={data.user?.id}
+              {openingSlug} {copiedSlug} {openEvent} {copySlug}
+            />
           {/each}
         </div>
       {:else}
@@ -517,19 +377,3 @@
     </div>
   </main>
 </PageShell>
-
-<style>
-  .event-card { display: flex; flex-direction: column; overflow: hidden; border-color: rgba(255,255,255,.08); }
-  .accent-live     { background: linear-gradient(90deg, rgba(251,113,133,.9) 0%, rgba(251,113,133,.15) 100%); }
-  .accent-upcoming { background: linear-gradient(90deg, rgba(251,191,36,.8)  0%, rgba(251,191,36,.1)   100%); }
-  .accent-archived { background: linear-gradient(90deg, rgba(100,116,139,.4) 0%, transparent           100%); }
-  .card-desc  { font-size: .775rem; color: rgba(148,163,184,.72); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .status-badge { display: inline-flex; align-items: center; gap: .3rem; font-size: .64rem; font-weight: 700; padding: .18rem .5rem; border-radius: 9999px; border: 1px solid; }
-  .status-dot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
-  .status-live     { color: #fca5a5; background: rgba(251,113,133,.1);       border-color: rgba(251,113,133,.25); }
-  .status-upcoming { color: var(--primary); background: rgba(251,191,36,.08); border-color: rgba(251,191,36,.2); }
-  .status-archived { color: rgba(100,116,139,.9); background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.08); }
-  .approval-badge { display: inline-flex; align-items: center; gap: .25rem; font-size: .62rem; font-weight: 600; color: #fde68a; background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.2); padding: .18rem .48rem; border-radius: 9999px; }
-  .event-card-skeleton { display: flex; flex-direction: column; }
-  .skeleton-header { height: 3px; background: rgba(255,255,255,.06); }
-</style>

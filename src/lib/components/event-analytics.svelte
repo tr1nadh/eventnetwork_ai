@@ -56,68 +56,21 @@
 
 {#if isOrganizer && analytics}
   <div class="space-y-5">
-    <div class="glass rounded-2xl border border-white/8 p-6">
-      <div
-        class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
-      >
-        <div>
-          <div class="flex items-center gap-2 mb-2">
-            <BarChart3 size={18} class="text-cyan-300" />
-            <p
-              class="text-xs font-bold uppercase tracking-widest text-cyan-300"
-            >
-              Organizer Analytics
-            </p>
-          </div>
-          <h2 class="text-2xl font-black text-white">
-            Event performance dashboard
-          </h2>
-          <p
-            class="mt-2 max-w-2xl text-sm leading-6 text-ink-400"
-          >
-            Monitor participant engagement, AI match activity,
-            connection momentum, and QR meet completion for this
-            event.
-          </p>
-        </div>
-        <div
-          class="rounded-xl border border-amber-400/20 bg-amber-400/8 px-4 py-3 text-right"
-        >
-          <p
-            class="text-[10px] font-bold uppercase tracking-widest text-amber-300"
-          >
-            Live insight
-          </p>
-          <p class="mt-1 text-2xl font-black text-white">
-            {analytics.connectionAcceptanceRate}%
-          </p>
-          <p class="text-xs text-ink-400">acceptance rate</p>
-        </div>
-      </div>
-    </div>
-
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <h2 class="text-xl font-semibold">Event performance</h2>
+    <dl class="grid grid-cols-2 gap-x-5 gap-y-6 border-y border-border py-6 lg:grid-cols-4">
       {#each analyticsMetricCards as metric}
-        <div
-          class="glass card-hover rounded-2xl border border-white/8 p-5"
-        >
-          <p
-            class="text-[10px] font-bold uppercase tracking-widest text-ink-500"
-          >
-            {metric.label}
-          </p>
-          <p class="mt-3 text-3xl font-black text-white">
-            {metric.value}
-          </p>
+        <div class="flex flex-col justify-between gap-1">
+          <dt class="text-sm text-ink-400">{metric.label}</dt>
+          <dd class="text-2xl font-semibold tabular-nums text-white">{metric.value}</dd>
         </div>
       {/each}
-    </div>
+    </dl>
 
     <div class="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
-      <div class="glass rounded-2xl border border-white/8 p-6">
+      <div class="workspace-panel p-5">
         <div class="mb-5 flex items-center gap-2">
           <Network size={17} class="text-amber-300" />
-          <h3 class="text-lg font-bold text-white">
+          <h3 class="text-base font-semibold text-white">
             Networking Funnel
           </h3>
         </div>
@@ -138,7 +91,7 @@
                 class="h-2 overflow-hidden rounded-full bg-white/8"
               >
                 <div
-                  class="h-full rounded-full bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400"
+                  class="h-full rounded-full bg-primary"
                   style="width: {Math.max(
                     (step.value / maxFunnelValue) * 100,
                     step.value ? 8 : 2,
@@ -146,28 +99,30 @@
                 ></div>
               </div>
             </div>
+          {:else}
+            <p class="text-sm text-ink-400">No networking activity yet.</p>
           {/each}
         </div>
       </div>
 
-      <div class="glass rounded-2xl border border-white/8 p-6">
+      <div class="workspace-panel p-5">
         <div class="mb-5 flex items-center gap-2">
           <TrendingUp size={17} class="text-emerald-300" />
-          <h3 class="text-lg font-bold text-white">
+          <h3 class="text-base font-semibold text-white">
             AI Organizer Summary
           </h3>
         </div>
         <p class="text-sm leading-6 text-ink-300">
-          {analytics.organizerSummary}
+          {analytics.organizerSummary || 'The event summary isn’t available yet.'}
         </p>
       </div>
     </div>
 
     <div class="grid gap-5 lg:grid-cols-2">
-      <div class="glass rounded-2xl border border-white/8 p-6">
+      <div class="workspace-panel p-5">
         <div class="mb-5 flex items-center gap-2">
           <PieChart size={17} class="text-purple-300" />
-          <h3 class="text-lg font-bold text-white">Top Skills</h3>
+          <h3 class="text-base font-semibold text-white">Top Skills</h3>
         </div>
         <div class="space-y-3">
           {#each analytics.topSkills as skill}
@@ -185,14 +140,16 @@
                   : "Waiting"}
               </span>
             </div>
+          {:else}
+            <p class="text-sm text-ink-400">No skills shared yet.</p>
           {/each}
         </div>
       </div>
 
-      <div class="glass rounded-2xl border border-white/8 p-6">
+      <div class="workspace-panel p-5">
         <div class="mb-5 flex items-center gap-2">
           <Target size={17} class="text-cyan-300" />
-          <h3 class="text-lg font-bold text-white">
+          <h3 class="text-base font-semibold text-white">
             Most Requested Networking Goals
           </h3>
         </div>
@@ -212,6 +169,8 @@
                   : "Waiting"}
               </span>
             </div>
+          {:else}
+            <p class="text-sm text-ink-400">No goals shared yet.</p>
           {/each}
         </div>
       </div>
@@ -224,7 +183,7 @@
   {:else}
     <p class="sr-only" role="status">Loading analytics…</p>
     <div class="space-y-5 animate-pulse motion-reduce:animate-none" aria-hidden="true">
-      <div class="glass rounded-2xl border border-white/8 p-6 space-y-3">
+      <div class="workspace-panel p-5 space-y-3">
         <div class="h-3.5 w-36 rounded bg-white/10"></div>
         <div class="h-7 w-72 max-w-full rounded bg-white/10"></div>
         <div class="h-3.5 w-2/3 rounded bg-white/5"></div>
@@ -239,7 +198,7 @@
       </div>
       <div class="grid gap-5 lg:grid-cols-2">
         {#each Array(2) as _}
-          <div class="glass rounded-2xl border border-white/8 p-6 space-y-4">
+          <div class="workspace-panel p-5 space-y-4">
             <div class="h-5 w-44 rounded bg-white/10"></div>
             <div class="h-3 w-full rounded bg-white/5"></div>
             <div class="h-3 w-5/6 rounded bg-white/5"></div>
@@ -304,7 +263,7 @@
         >
           Event insights
         </p>
-        <h2 class="text-2xl font-black text-white">
+        <h2 class="text-2xl font-semibold text-white">
           Organizer Analytics
         </h2>
         <p

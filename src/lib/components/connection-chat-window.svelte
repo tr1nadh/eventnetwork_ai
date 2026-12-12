@@ -1,6 +1,6 @@
 <script>
   import { tick, onDestroy } from 'svelte';
-  import { MessageCircle, LoaderCircle, Send, CalendarHeart } from '@lucide/svelte';
+  import { MessageCircle, LoaderCircle, Send, CalendarHeart, Sparkles } from '@lucide/svelte';
   import { createSupabaseBrowserClient } from '$lib/supabase/client';
   import { chatMessagesStore, setConnectionMessages, appendConnectionMessage } from '$lib/stores/chatStore';
   import { Button } from '$lib/components/ui/button/index.js';
@@ -16,6 +16,8 @@
   const timeFormatter = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
   const dateFormatter = new Intl.DateTimeFormat([], { month: 'short', day: 'numeric', year: 'numeric' });
 
+  let prepConnection = null;
+  let prepOpen = false;
   let draftMessage = '';
   let loadingMessages = false;
   let sendingMessage = false;
@@ -77,6 +79,8 @@
   async function openChat(selectedConnection) {
     const currentLoad = ++loadVersion;
     cleanupRealtime();
+    prepOpen = false;
+    prepConnection = null;
     activeConnectionId = selectedConnection.id;
     loadingMessages = true;
     sendingMessage = false;
@@ -151,7 +155,7 @@
       <div class="flex items-center gap-3">
         <Avatar class="size-11 border border-white/10 bg-white/5">
           <AvatarImage src={connection.profile?.avatar_url ?? undefined} alt={connection.profile?.display_name ?? 'Connection'} />
-          <AvatarFallback class="bg-cyan-400/15 text-cyan-200">{getInitials(connection.profile?.display_name)}</AvatarFallback>
+          <AvatarFallback class="bg-primary/10 text-primary">{getInitials(connection.profile?.display_name)}</AvatarFallback>
         </Avatar>
         <div class="min-w-0">
           <h2 class="truncate font-semibold text-white">{connection.profile?.display_name ?? 'Connection'}</h2>
@@ -159,18 +163,25 @@
         </div>
       </div>
       {#if history.length}
-        <div class="mt-3 flex flex-wrap gap-2">
+        <div class="mt-3 flex max-h-24 flex-wrap gap-2 overflow-y-auto">
           {#each history as item (item.id)}
-            <span class="inline-flex items-center gap-1 rounded-full border border-white/8 bg-white/5 px-2 py-1 text-[11px] text-ink-300">
-              {item.event_name}
-              {#if item.met_at}<CalendarHeart size={11} class="text-teal-300" /> Met {formatDate(item.met_at)}{/if}
-            </span>
+            <div class="flex max-w-full flex-wrap items-center gap-x-3 rounded-lg bg-white/5 px-3 text-xs text-ink-300">
+              <span class="py-2 wrap-anywhere">{item.event_name}</span>
+              {#if item.met_at}<span class="inline-flex items-center gap-1 py-2"><CalendarHeart size={13} class="text-teal-300" /> Met {formatDate(item.met_at)}</span>{/if}
+              {#if item.status === 'accepted' && item.event_id && item.connection_type !== 'network_card'}
+                <button type="button" class="inline-flex min-h-10 items-center gap-1 font-medium text-primary hover:underline"
+                  aria-label="Meeting prep for {item.event_name}" aria-haspopup="dialog"
+                  onclick={() => { prepConnection = item; prepOpen = true; }}>
+                  <Sparkles size={14} /> Meeting prep
+                </button>
+              {/if}
+            </div>
           {/each}
         </div>
       {/if}
     </header>
 
-    <div bind:this={messageViewport} class="message-viewport min-h-0 flex-1 space-y-3 overflow-y-scroll bg-[radial-gradient(circle_at_top,#1b2633_0%,#101114_48%)] px-5 py-5">
+    <div bind:this={messageViewport} class="message-viewport min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-background px-4 sm:px-6 py-5">
       {#if loadingMessages || (!messagesReady && !loadError)}
         <p class="sr-only" role="status">Loading conversation</p>
         <div class="space-y-4 py-2 animate-pulse motion-reduce:animate-none" aria-hidden="true">
@@ -182,15 +193,15 @@
         <div class="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-200">{loadError}</div>
       {:else if !messages.length}
         <div class="flex h-full flex-col items-center justify-center text-center text-ink-300">
-          <MessageCircle size={28} class="mb-3 text-cyan-300" />
+          <MessageCircle size={28} class="mb-3 text-primary" />
           <p class="font-medium text-white">Start your conversation</p>
-          <p class="mt-1 text-sm">Say hello and continue the connection.</p>
+          <p class="mt-1 text-sm">Send a message about the event you shared.</p>
         </div>
       {:else}
         {#each messages as message (message.id)}
           <div class={`flex ${message.sender_user_id === currentUserId ? 'justify-end' : 'justify-start'}`}>
             <div class={`max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm ${message.sender_user_id === currentUserId ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-bl-md border border-white/10 bg-white/8 text-white'}`}>
-              <p class="whitespace-pre-wrap leading-6">{message.message}</p>
+              <p class="whitespace-pre-wrap [overflow-wrap:anywhere] leading-6">{message.message}</p>
               <p class={`mt-1 text-[10px] ${message.sender_user_id === currentUserId ? 'text-slate-950/60' : 'text-ink-400'}`}>{formatTime(message.created_at)}</p>
             </div>
           </div>
@@ -200,8 +211,8 @@
 
     <form class="border-t border-white/8 bg-card p-4" onsubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
       <div class="flex gap-2">
-        <Input bind:value={draftMessage} placeholder="Write a message..." disabled={loadingMessages || sendingMessage} onkeydown={handleKeydown} class="h-11 border-white/10 bg-white/5 text-white placeholder:text-ink-500" />
-        <Button type="submit" disabled={loadingMessages || sendingMessage || !draftMessage.trim()} class="h-11 px-4">
+        <Input bind:value={draftMessage} aria-label="Message" placeholder="Write a message…" disabled={loadingMessages || sendingMessage} onkeydown={handleKeydown} class="h-11 border-white/10 bg-white/5 text-white placeholder:text-ink-500" />
+        <Button aria-label="Send message" type="submit" disabled={loadingMessages || sendingMessage || !draftMessage.trim()} class="h-11 px-4">
           {#if sendingMessage}<LoaderCircle size={16} class="animate-spin" />{:else}<Send size={16} />{/if}
           <span class="hidden sm:inline">Send</span>
         </Button>
@@ -221,3 +232,15 @@
   .message-viewport::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 999px; }
   .message-viewport::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.7); }
 </style>
+
+{#if prepConnection}
+  {#await import('$lib/components/ai-meeting-prep-modal.svelte')}
+    <p role="status" class="p-2 text-sm text-ink-300">Opening meeting prep…</p>
+  {:then module}
+    {#key prepConnection.id}
+      <svelte:component this={module.default} bind:open={prepOpen} connection={prepConnection} />
+    {/key}
+  {:catch}
+    <p role="alert" class="p-2 text-sm text-red-300">Couldn’t load meeting prep. Reload and try again.</p>
+  {/await}
+{/if}

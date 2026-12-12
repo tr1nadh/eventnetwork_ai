@@ -19,7 +19,7 @@
     Clock,
     Radio,
   } from "@lucide/svelte";
-  import { onMount, onDestroy } from "svelte";
+  import { onMount, onDestroy, tick } from "svelte";
   import Sidebar from "$lib/components/sidebar.svelte";
   import PageShell from "$lib/components/page-shell.svelte";
   import { createSupabaseBrowserClient, startGoogleSignIn } from "$lib/supabase/client";
@@ -159,6 +159,11 @@
   // Calendar state
   const now = new Date();
   const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const tomorrowStr = getEventDateStr({ start_time: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) });
+  const weekStart = getEventDateStr({ start_time: new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay()) });
+  const weekEnd = getEventDateStr({ start_time: new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() + 6) });
+  let nearbyOpen = false;
+  let area = '';
   let currentMonth = now.getMonth();
   let currentYear = now.getFullYear();
 
@@ -221,6 +226,9 @@
   $: navigatingHere = $navigating?.to?.route?.id === "/discover";
   $: selectedStatus = data.status || 'all';
   $: eventsList = eventList?.events ?? [];
+  $: liveEvents = eventsList.filter(event => getEventStatus(event) === 'live');
+  $: liveCount = selectedStatus === 'all' ? liveEvents.length : 0;
+  $: orderedEvents = liveCount ? [...liveEvents, ...eventsList.filter(event => getEventStatus(event) !== 'live')] : eventsList;
   $: pagination = eventList?.pagination ?? { page: 1, limit: PAGE_SIZE, total: 0, hasMore: false };
   $: counts = eventList?.counts ?? { all: 0, live: 0, upcoming: 0, completed: 0 };
   $: eventDatesSet = new Set(eventList?.eventDates ?? []);
@@ -442,9 +450,10 @@
 
   function setPreset(preset) {
     const d = new Date();
-    if (preset === "today") {
+    if (preset === "today" || preset === "tomorrow") {
+      if (preset === "tomorrow") d.setDate(d.getDate() + 1);
       dateFilterMode = "single";
-      selectedSingleDate = todayStr;
+      selectedSingleDate = preset === "tomorrow" ? tomorrowStr : todayStr;
       currentYear = d.getFullYear();
       currentMonth = d.getMonth();
     } else if (preset === "thisWeek") {
@@ -533,11 +542,28 @@
     openingSlug = slug;
     const from = window.location.pathname + window.location.search;
     try {
-      await goto(`/event/${slug}?from=${encodeURIComponent(from)}`);
+      await goto(`/event/${slug}?from=${encodeURIComponent(from)}`, { state: { fromListing: true } });
     } finally {
       openingSlug = null;
     }
   }
+
+  export const snapshot = {
+    capture: () => ({ scroll: window.scrollY, depth: pagination.page, filterOnline, filterOffline, dateFilterMode, selectedSingleDate, rangeStartDate, rangeEndDate }),
+    restore: async (state) => {
+      ({ filterOnline, filterOffline, dateFilterMode, selectedSingleDate, rangeStartDate, rangeEndDate } = state);
+      const listing = data.eventList;
+      await listing.catch(() => null);
+      await tick();
+      while (listing === data.eventList && pagination.hasMore && pagination.page < state.depth) {
+        const previous = pagination.page;
+        await loadMore();
+        await tick();
+        if (pagination.page === previous) break;
+      }
+      if (listing === data.eventList) window.scrollTo(0, state.scroll);
+    }
+  };
 
   let searchTimeout;
 
@@ -926,6 +952,28 @@
       </div>
     </div>
 
+    <div class="flex flex-wrap gap-1.5 pb-2" role="group" aria-label="Quick filters">
+      {#each [['today', 'Today'], ['tomorrow', 'Tomorrow'], ['thisWeek', 'This week']] as preset}
+        {@const active = preset[0] === 'thisWeek'
+          ? dateFilterMode === 'range' && rangeStartDate === weekStart && rangeEndDate === weekEnd
+          : dateFilterMode === 'single' && selectedSingleDate === (preset[0] === 'today' ? todayStr : tomorrowStr)}
+        <button class="quick-filter" aria-pressed={active} onclick={() => setPreset(active ? 'all' : preset[0])}>{preset[1]}</button>
+      {/each}
+      <button class="quick-filter" aria-expanded={nearbyOpen} onclick={() => nearbyOpen = !nearbyOpen}><MapPin size={14} /> Nearby</button>
+    </div>
+    {#if nearbyOpen}
+      <form class="mb-2 flex max-w-xl gap-2" onsubmit={(e) => {
+        e.preventDefault();
+        if (!area.trim()) return;
+        searchQuery = area.trim();
+        nearbyOpen = false;
+        applyFilters();
+      }}>
+        <Input aria-label="City, venue or area" placeholder="City, venue or area" bind:value={area} />
+        <Button type="submit" disabled={!area.trim()}>Search area</Button>
+      </form>
+    {/if}
+
     <div class="status-tabs" role="group" aria-label="Event status">
       {#each ['all', 'live', 'upcoming', 'completed'] as status}
         <button type="button" aria-pressed={selectedStatus === status} onclick={() => setStatus(status)}>
@@ -1027,7 +1075,12 @@
         </div>
       {:else if eventsList.length}
         <div class="events-grid">
-          {#each eventsList as event (event.id)}
+          {#each orderedEvents as event, index (event.id)}
+            {#if liveCount && index === 0}
+              <h2 class="flex items-center gap-2 pt-5 text-base font-semibold text-emerald-300"><Radio size={17} /> Happening now</h2>
+            {:else if liveCount && index === liveCount}
+              <h2 class="border-t border-border pt-5 text-base font-semibold">More events</h2>
+            {/if}
             {@const status = event.status || getEventStatus(event)}
             <EventListItem
               {event} {status} userId={data.user?.id}
@@ -1302,6 +1355,22 @@
 {/if}
 
 <style>
+  .quick-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    border-radius: .625rem;
+    background: var(--card);
+    color: var(--muted-foreground);
+    min-height: 40px;
+    padding: 0 clamp(.5rem, 2vw, .875rem);
+    font-size: .8rem;
+    transition: background-color 150ms, color 150ms;
+  }
+  .quick-filter:hover, .quick-filter[aria-pressed=true], .quick-filter[aria-expanded=true] {
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    color: var(--primary);
+  }
   @keyframes slideInRight {
     from {
       transform: translateX(100%);

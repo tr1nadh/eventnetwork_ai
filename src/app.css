@@ -371,6 +371,12 @@
   border-bottom: 1px solid var(--border);
   scrollbar-width: thin;
 }
+.event-navigation.live-navigation {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  background: var(--background);
+}
 .event-navigation [role=tablist] {
   justify-content: flex-start;
   height: auto;

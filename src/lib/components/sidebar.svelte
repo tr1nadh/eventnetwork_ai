@@ -13,12 +13,13 @@
     ChevronRight,
     Cpu,
     Compass,
-    ContactRound,
+    QrCode,
     Settings,
   } from "@lucide/svelte";
   import * as Avatar from "$lib/components/ui/avatar/index.js";
   import * as Dialog from "$lib/components/ui/dialog/index.js";
   import { Button } from "$lib/components/ui/button/index.js";
+  import QrTools from "$lib/components/qr-tools.svelte";
   import AICredits from "$lib/components/AICredits.svelte";
   import { aiCreditsStore } from "$lib/stores/ai-credits";
   import { sidebarCollapsed } from "$lib/stores/sidebar";
@@ -51,8 +52,6 @@
   $: isDiscover = currentPath === "/discover" || currentPath === "/discover/";
   $: isCreate = currentPath.startsWith("/events/create");
   $: isConnections = currentPath.startsWith("/connections");
-  $: isNetworkCards = currentPath.startsWith("/network-card");
-
   let accountMenuOpen = false;
   let accountArea;
   let accountTrigger;
@@ -72,6 +71,10 @@
     if (user) {
       aiCreditsStore.fetchStatus(user.id);
     }
+    if (user && currentPath === '/discover' && $page.url.searchParams.get('qr') === '1') {
+      qrTools.open();
+      goto('/discover', { replaceState: true, noScroll: true });
+    }
     const desktop = window.matchMedia("(min-width: 768px)");
     const closeOnDesktop = () => {
       if (desktop.matches) accountMenuOpen = false;
@@ -80,6 +83,8 @@
     return () => desktop.removeEventListener("change", closeOnDesktop);
   });
 
+  let qrTools;
+  const qrPath = "/discover?qr=1";
   let signInOpen = false;
   let destinationLabel = '';
   let destinationPath = '/discover';
@@ -96,7 +101,8 @@
       promptSignIn(item.label, item.href);
       return;
     }
-    goto(item.href);
+    if (item.href === qrPath) qrTools.open();
+    else goto(item.href);
   }
 
   function toggle() {
@@ -119,22 +125,27 @@
       disabled: false,
     },
     {
+      label: "My QR",
+      icon: QrCode,
+      href: qrPath,
+      active: false,
+      disabled: false,
+    },
+    {
       label: "Connections",
       icon: UserCircle2,
       href: "/connections",
       active: isConnections,
       disabled: false,
     },
-    {
-      label: "Network Card",
-      icon: ContactRound,
-      href: "/network-card",
-      active: isNetworkCards,
-      disabled: false,
-    },
   ];
-  $: mobileNavItems = [navItems[0], navItems[1], navItems[3], navItems[2]];
+  $: desktopNavItems = [...navItems, {
+    label: "Settings", icon: Settings, href: "/settings",
+    active: currentPath === "/settings", disabled: false
+  }];
 </script>
+
+{#if user}<QrTools bind:this={qrTools} userId={user.id} />{/if}
 
 <!-- ── Desktop Sidebar (hidden on mobile) ── -->
 <aside class="sidebar-root" class:collapsed aria-label="Main navigation">
@@ -167,7 +178,7 @@
 
   <!-- ── Nav links ── -->
   <nav class="sidebar-nav">
-    {#each navItems as item}
+    {#each desktopNavItems as item}
       <button
         class="nav-item"
         class:active={item.active}
@@ -238,7 +249,6 @@
           <div class="user-info">
             <div class="user-name-row">
               <p class="user-name">{name}</p>
-              <button class="settings-button" onclick={() => goto('/settings')} aria-label="Settings" title="Settings"><Settings size={15} /></button>
             </div>
             <p class="user-email">{$userStore?.email ?? user.email}</p>
           </div>
@@ -281,7 +291,7 @@
 <!-- ── Mobile Bottom Bar ── -->
 <svelte:window onpointerdown={dismissOutsideAccount} onfocusin={dismissOutsideAccount} onkeydown={closeAccountOnEscape} />
 <nav class="mobile-bar" aria-label="Mobile navigation">
-  {#each mobileNavItems as item}
+  {#each navItems as item}
     <button
       class="mobile-item"
       class:active={item.active}
@@ -622,8 +632,6 @@
     background: rgba(255, 255, 255, 0.04);
   }
   .user-name-row { display: flex; align-items: center; gap: 0.15rem; min-width: 0; }
-  .settings-button { display: grid; place-items: center; width: 22px; height: 22px; flex-shrink: 0; border: 0; border-radius: .4rem; color: rgba(148,163,184,.8); background: transparent; cursor: pointer; }
-  .settings-button:hover { color: #67e8f9; background: rgba(103,232,249,.1); }
 
   :global(.avatar-root) {
     width: 28px !important;

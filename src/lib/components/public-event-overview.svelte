@@ -96,9 +96,28 @@
       <a class="inline-flex min-h-11 w-fit items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground" href={currentEvent.event_meeting_url} target="_blank" rel="noopener noreferrer">Join meeting</a>
     {/if}
   </div>
-  {#if !data.isParticipant && !data.isOrganizer}<div class="max-w-sm">{@render registration()}</div>{/if}
+  {#if !data.isParticipant && !data.isOrganizer}<div class="max-w-sm" class:registration-bar={!isEventEnded && !isAttendeeRegistrationFull && !isJoinAfterStartClosed}>
+    {@render registration()}
+  </div>{/if}
   {#if !loadingTimeline && !timelineError && timelineItems.length}
     <EventOverviewSchedule items={timelineItems} now={currentTime} formatTime={formatTimelineTimeRange} {onLocation} venueEnabled={currentEvent.is_venue_enabled} />
   {/if}
   {#if format !== 'online'}{@render venueMap()}{/if}
 </article>
+
+<style>
+  @media (max-width: 767px) {
+    .registration-bar {
+      position: fixed;
+      margin-block: 0;
+      inset: auto 0 calc(3.5rem + env(safe-area-inset-bottom));
+      max-width: none;
+      z-index: 30;
+      background: var(--background);
+      padding: .75rem 1rem .75rem;
+      border-top: 1px solid var(--border);
+    }
+    article:has(.registration-bar) { padding-bottom: 9rem; }
+    .registration-bar :global(p) { margin-block: .25rem; }
+  }
+</style>

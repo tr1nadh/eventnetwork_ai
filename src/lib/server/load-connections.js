@@ -24,6 +24,9 @@ export async function loadConnections({ url, locals }) {
     query = query.eq('event_id', eventId);
   }
 
+  const connectionId = url.searchParams.get('connection_id');
+  if (connectionId) query = query.eq('id', connectionId);
+
   // Apply filter
   if (filter === 'all') {
     query = query.or(`sender_user_id.eq.${user.id},receiver_user_id.eq.${user.id}`);
@@ -48,6 +51,7 @@ export async function loadConnections({ url, locals }) {
   // Enrich each connection with match details and other participant's profile
   const otherUserIds = [...new Set((dbConns || []).map(c => c.sender_user_id === user.id ? c.receiver_user_id : c.sender_user_id))];
 
+  let previews = new Map();
   let profilesMap = {};
   let usersMap = {};
 
@@ -56,11 +60,13 @@ export async function loadConnections({ url, locals }) {
     const eventIds = [...new Set(dbConns.map(connection => connection.event_id).filter(Boolean))];
     profilesQuery = eventIds.length ? profilesQuery.in('event_id', eventIds) : Promise.resolve({ data: [] });
     
-    const [profilesRes, usersRes] = await Promise.all([
+    const [lastMessages, profilesRes, usersRes] = await Promise.all([
+      loadPreviews(supabase, user, dbConns, eventId),
       profilesQuery,
       admin.from('users').select('id, name, avatar_url').in('id', otherUserIds)
     ]);
 
+    previews = lastMessages;
     if (profilesRes.data) {
       for (const p of profilesRes.data) {
         if (!profilesMap[p.user_id]) profilesMap[p.user_id] = {};
@@ -84,7 +90,7 @@ export async function loadConnections({ url, locals }) {
     return {
       id: c.id,
       event_id: c.event_id,
-      event_name: c.connection_type === 'network_card' ? 'Met via Network Card' : (c.events?.name ?? 'Unknown Event'),
+      event_name: c.connection_type === 'network_card' ? 'Met via QR code' : (c.events?.name ?? 'Unknown Event'),
       event_slug: c.events?.slug ?? '',
       connection_type: c.connection_type ?? 'event',
       status: c.status,
@@ -94,6 +100,7 @@ export async function loadConnections({ url, locals }) {
       match_id: c.match_id,
       sender_user_id: c.sender_user_id,
       receiver_user_id: c.receiver_user_id,
+      ...(!eventId && { lastMessage: c.status === "accepted" ? previews.get(c.id) ?? null : null }),
       matchPercentage,
       explanation,
       matchDetails,
@@ -108,4 +115,22 @@ export async function loadConnections({ url, locals }) {
   const hasMore = count !== null ? (offset + limit < count) : false;
 
   return { connections: enriched, hasMore, count };
+}
+
+async function loadPreviews(supabase, user, dbConns, eventId) {
+  // PostgREST applies the embedded limit per connection. Keep the event workspace
+  // lightweight and never return previews for pending or rejected requests.
+  const previews = new Map();
+  const acceptedIds = (dbConns ?? []).filter(row => row.status === 'accepted').map(row => row.id);
+  if (!eventId && acceptedIds.length) {
+    const { data: rows, error: previewError } = await supabase.from('connections')
+      .select('id, messages(id, sender_user_id, message, created_at)')
+      .in('id', acceptedIds).eq('status', 'accepted')
+      .or(`sender_user_id.eq.${user.id},receiver_user_id.eq.${user.id}`)
+      .order('created_at', { referencedTable: 'messages', ascending: false })
+      .limit(1, { referencedTable: 'messages' });
+    if (previewError) console.warn('Chat previews unavailable', previewError.code);
+    for (const row of rows ?? []) previews.set(row.id, row.messages?.[0]);
+  }
+  return previews;
 }

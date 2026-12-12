@@ -16,6 +16,7 @@ let loadEventsPage;
 let loadDiscover;
 let loadConnectionsPage;
 let loadNetworkCardPage;
+let loadSettingsPage;
 let loadLayout;
 let loadSavedMatches;
 let handle;
@@ -28,6 +29,7 @@ let refund;
 
 before(async () => {
   const fixtures = {
+    '$env/static/private': 'export const SUPABASE_SERVICE_ROLE_KEY = "test-only"',
     '$lib/supabase/admin': 'export const createSupabaseAdminClient = () => globalThis.appFixtures.admin()',
     '$lib/supabase/server': 'export const createSupabaseServerClient = () => globalThis.appFixtures.authClient()',
     '$lib/embeddings': 'export const generateEmbeddings = (...args) => globalThis.appFixtures.generateEmbeddings(...args)',
@@ -60,6 +62,7 @@ before(async () => {
   loadEventsPage = (await vite.ssrLoadModule('/src/routes/events/+page.server.js')).load;
   loadDiscover = (await vite.ssrLoadModule('/src/routes/discover/+page.server.js')).load;
   loadConnectionsPage = (await vite.ssrLoadModule('/src/routes/connections/+page.server.js')).load;
+  loadSettingsPage = (await vite.ssrLoadModule('/src/routes/settings/+page.server.js')).load;
   loadNetworkCardPage = (await vite.ssrLoadModule('/src/routes/network-card/+page.server.js')).load;
   loadLayout = (await vite.ssrLoadModule('/src/routes/+layout.server.js')).load;
   loadSavedMatches = (await vite.ssrLoadModule('/src/lib/server/network-matches.js')).loadSavedNetworkMatches;
@@ -342,16 +345,28 @@ test('Discover returns its page data while the event list is still loading', asy
   }
 });
 
-test('Events, Connections, and Network Card return their page shell while data is still loading', async () => {
+test('legacy Network Card links open Connections', () => {
+  const url = new URL('https://example.test/network-card?from=events');
+  assert.throws(() => loadNetworkCardPage({ locals: { user }, url }),
+    err => err.status === 303 && err.location === '/connections?from=events');
+  assert.throws(() => loadNetworkCardPage({ locals: {}, url }),
+    err => err.status === 303 && err.location === '/?next=%2Fnetwork-card%3Ffrom%3Devents');
+});
+
+test('Settings loads the account without fetching QR profiles', () => {
+  let queries = 0;
+  admin = { from() { queries++; throw new Error('Unexpected query'); } };
+  const result = loadSettingsPage({ locals: { user }, url: new URL('https://example.test/settings') });
+  assert.deepEqual(result, { user });
+  assert.equal(queries, 0);
+});
+
+test('Events and Connections return their page shell while data is still loading', async () => {
   let finishEvents;
   let finishConnections;
-  let finishCards;
   admin = {
     rpc: () => new Promise(resolve => { finishEvents = resolve; }),
-    from(table) {
-      if (table === 'network_cards') {
-        return { select() { return this; }, eq() { return this; }, order() { return new Promise(resolve => { finishCards = resolve; }); } };
-      }
+    from() {
       return { select() { return this; }, in() { return { data: [] }; } };
     }
   };
@@ -366,24 +381,20 @@ test('Events, Connections, and Network Card return their page shell while data i
 
   const eventsLoading = loadEventsPage({ locals: { user }, url: new URL('https://example.test/events') });
   const connectionsLoading = loadConnectionsPage({ locals: { user, supabase }, url: new URL('https://example.test/connections') });
-  const cardLoading = loadNetworkCardPage({ locals: { user }, url: new URL('https://example.test/network-card') });
 
   try {
-    const [eventsShell, connectionsShell, cardShell] = await Promise.race([
-      Promise.all([eventsLoading, connectionsLoading, cardLoading]),
+    const [eventsShell, connectionsShell] = await Promise.race([
+      Promise.all([eventsLoading, connectionsLoading]),
       new Promise(resolve => setTimeout(() => resolve([]), 75))
     ]);
     assert.equal(eventsShell?.user, user);
     assert.equal(typeof eventsShell.eventList.then, 'function');
     assert.equal(connectionsShell?.user, user);
     assert.equal(typeof connectionsShell.connectionList.then, 'function');
-    assert.equal(cardShell?.user, user);
-    assert.equal(typeof cardShell.cards.then, 'function');
   } finally {
     finishEvents?.({ data: { events: [], total: 0 } });
     finishConnections?.({ data: [], count: 0 });
-    finishCards?.({ data: [] });
-    await Promise.all([eventsLoading, connectionsLoading, cardLoading]);
+    await Promise.all([eventsLoading, connectionsLoading]);
   }
 });
 
@@ -555,4 +566,132 @@ test('joining while the event page is open starts exactly one live connection su
   scope.data = { ...scope.data, event: { id: 'event-b' } };
   sync();
   assert.deepEqual([...activeFilters.values()], ['event_id=eq.event-b']);
+});
+
+test('inbox previews fetch one message per accepted connection in a single batch', async () => {
+  const rows = ['accepted', 'accepted', 'pending'].map((status, i) => ({
+    id: String(i), sender_user_id: 'me', receiver_user_id: 'person' + i, status
+  }));
+  let batches = 0;
+  const supabase = {
+    from(table) {
+      if (table === 'network_profiles') return { select: () => ({ in: () => ({ data: [] }) }) };
+      assert.equal(table, 'connections');
+      return {
+        select() { return this; },
+        or() { return this; },
+        range() { return { data: rows, count: rows.length }; },
+        in(field, ids) {
+          assert.equal(field, 'id');
+          assert.deepEqual(ids, ['0', '1']);
+          return this;
+        },
+        eq(key, value) {
+          assert.deepEqual([key, value], ['status', 'accepted']);
+          return this;
+        },
+        order() { return this; },
+        limit(count, options) {
+          batches++;
+          assert.equal(count, 1);
+          assert.equal(options.referencedTable, 'messages');
+          return { data: rows.map(row => ({ id: row.id, messages: [{ message: 'Preview ' + row.id }] })) };
+        }
+      };
+    }
+  };
+  admin = { from: () => ({ select: () => ({ in: () => ({ data: [] }) }) }) };
+  const shell = await loadConnectionsPage({
+    locals: { user: { id: 'me' }, supabase }, url: new URL('https://example.test/connections')
+  });
+  const { connections } = await shell.connectionList;
+  assert.equal(batches, 1);
+  assert.deepEqual(connections.map(c => c.lastMessage?.message), ['Preview 0', 'Preview 1', undefined]);
+});
+
+test('delivery requires an acknowledgement from the receiving chat for the current message', async () => {
+  const message = {
+    id: 'message-id', sender_user_id: 'sender', message: 'Private content',
+    created_at: '2026-12-12T12:00:00Z'
+  };
+  const file = 'connection-chat-window.svelte';
+  const storage = new Map();
+  const sender = {
+    crypto: globalThis.crypto, TextEncoder, currentUserId: 'sender', loadVersion: 3,
+    messages: [message], deliveredThrough: 0,
+    localStorage: { setItem: (key, value) => storage.set(key, value) }
+  };
+  const receive = componentFunction(file, ['receiveReceipt', 'fingerprint'], sender);
+  let broadcast;
+  const recipient = {
+    crypto: globalThis.crypto, TextEncoder, currentUserId: 'recipient', loadVersion: 1,
+    channel: { send: async packet => { broadcast = packet; } }
+  };
+  const acknowledge = componentFunction(file, ['acknowledge', 'fingerprint'], recipient);
+  await acknowledge({ ...message, sender_user_id: 'recipient' }, 1);
+  assert.equal(broadcast, undefined);
+  await acknowledge(message, 1);
+  assert.equal(broadcast.event, 'delivered');
+  assert.deepEqual(Object.keys(broadcast.payload), ['token']);
+  const token = broadcast.payload.token;
+  assert.match(token, /^[a-f0-9]{64}$/);
+  await receive(token, 2, 'old-chat');
+  await receive('unrelated', 3, 'chat');
+  assert.equal(sender.deliveredThrough, 0);
+  await receive(token, 3, 'chat');
+  assert.equal(sender.deliveredThrough, Date.parse(message.created_at));
+  assert.equal(storage.get('evenai:delivered:sender:chat'), String(sender.deliveredThrough));
+});
+
+test('My QR creates a single identity without an introduction and reuses it', async () => {
+  const { POST } = await vite.ssrLoadModule('/src/routes/api/network-cards/share-token/+server.js');
+  const { verifyNetworkCardQrToken } = await vite.ssrLoadModule('/src/lib/server/network-card-qr.js');
+  assert.equal((await POST({ locals: {} })).status, 401);
+  const locals = { user: { id: 'owner' } };
+  let card = null;
+  let inserts = 0;
+  admin = { from(table) {
+    if (table === 'users') return { select: () => ({ in: () => ({ data: [{ id: 'owner', name: 'Jane' }] }) }) };
+    assert.equal(table, 'network_cards');
+    return {
+      select() { return this; },
+      eq(key, value) { assert.equal(value, key === 'user_id' ? 'owner' : false); return this; },
+      maybeSingle() { return { data: card }; },
+      insert(row) {
+        inserts++;
+        assert.equal(row.user_id, 'owner');
+        assert.equal(row.what_i_do, '');
+        assert.equal(row.about_me, '');
+        card = { id: 'card' };
+        return this;
+      },
+      single() { return { data: card }; }
+    };
+  } };
+  for (let i = 0; i < 2; i++) {
+    const body = await (await POST({ locals })).json();
+    assert.equal(verifyNetworkCardQrToken(body.token).cardId, 'card');
+  }
+  assert.equal(inserts, 1);
+});
+
+test('simultaneous QR scans return the accepted chat id even on an insert conflict', async () => {
+  const { POST } = await vite.ssrLoadModule('/src/routes/api/network-cards/scan/+server.js');
+  const { createNetworkCardQrToken } = await vite.ssrLoadModule('/src/lib/server/network-card-qr.js');
+  let attempts = 0;
+  admin = { from(table) {
+    return {
+      select() { return this; }, eq() { return this; }, or() { return this; },
+      in() { return { data: [] }; },
+      maybeSingle() {
+        if (table === 'network_cards') return { data: { id: 'card', user_id: 'owner' } };
+        return { data: attempts++ ? { id: 'chat', status: 'accepted' } : null };
+      },
+      insert() { return this; },
+      single() { return { error: { code: '23505' } }; }
+    };
+  } };
+  const request = { json: async () => createNetworkCardQrToken('card') };
+  const response = await POST({ request, locals: { user: { id: 'scanner' } } });
+  assert.equal((await response.json()).connection.id, 'chat');
 });

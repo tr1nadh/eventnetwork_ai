@@ -389,7 +389,8 @@
   });
 
   function handleBack() {
-    goto(backUrl);
+    if ($page.state?.fromListing) history.back();
+    else goto(backUrl);
   }
 
   async function connectionDisplayName(userId, fallback) {
@@ -2180,7 +2181,12 @@
     loadingSavedMatches = Boolean(matches?.then);
     try {
       const saved = await matches;
-      if (version === matchesVersion) matchesStore.set(saved ?? []);
+      if (version === matchesVersion) {
+        matchesStore.set(saved ?? []);
+        if (saved?.length && !networkFilterChosen && data.networkProfile && networkFilter === 'all') {
+          networkFilter = 'matches';
+        }
+      }
     } catch {
       // A failed stream can be retried using the Network tab's refresh action.
     } finally {
@@ -2291,6 +2297,35 @@
     data.user?.user_metadata?.full_name ?? data.user?.user_metadata?.name ??
     data.user?.user_metadata?.display_name ?? data.user?.email?.split("@")[0] ?? "";
 
+  export const snapshot = {
+    capture: () => ({
+      user: data.user?.id, event: data.event?.id, mode: ownerViewMode, tab: $activeTab,
+      networkFilter, connectionFilter, scroll: window.scrollY
+    }),
+    restore: async (saved) => {
+      if (saved.user !== data.user?.id || saved.event !== data.event?.id || !canUseEventNetworking) return;
+      const host = data.isOrganizer && saved.mode === 'organizer';
+      ownerViewMode = host ? 'organizer' : 'attendee';
+      const allowed = host ? ['analytics', 'attendees', 'timeline', 'settings', 'announcements'] :
+        ['details', currentEvent.is_network_enabled && 'network', currentEvent.is_venue_enabled && 'venue',
+          currentEvent.is_announcements_enabled !== false && 'announcements'];
+      networkFilterChosen = true;
+      networkFilter = saved.networkFilter;
+      connectionFilter = saved.connectionFilter;
+      activeTab.set(allowed.includes(saved.tab) ? saved.tab : allowed[0]);
+      await tick();
+      window.scrollTo(0, saved.scroll);
+    }
+  };
+
+  function sharedTopics(profile, match) {
+    const words = (...values) => new Set(values.join(' ').toLowerCase().match(/[\p{L}\p{N}+#]{2,}/gu) ?? []);
+    const theirs = words(match.role, match.about, match.looking_for);
+    const ours = words(profile.whatTheyDo, profile.whoTheyWant, profile.expectations);
+    const topics = ['ai', 'ml', 'design', 'product', 'engineering', 'software', 'data', 'security', 'robotics', 'cloud', 'saas', 'fintech', 'healthcare', 'education', 'climate', 'marketing', 'sales', 'research', 'startups', 'fundraising', 'investing', 'mobile', 'web', 'ux', 'ui', 'react', 'python', 'javascript'];
+    return topics.filter(topic => ours.has(topic) && theirs.has(topic)).slice(0, 4);
+  }
+
   function formatMatchExplanation(explanation) {
     const fallback =
       "This person is a relevant match based on your networking profile.";
@@ -2351,6 +2386,7 @@
   $: hasCompletedProfile = Boolean(data.networkProfile);
   let loadingConnections = false;
   let connectionFilter = "received"; // received | sent | connected | met
+  let networkFilterChosen = false;
   let networkFilter = "all"; // all | matches | received | connected | sent | met
   let chatOpen = false;
   let venueLocation = null;
@@ -3382,6 +3418,22 @@
                   </h1>
                 </div>
 
+                {#if isEventLive}
+                  <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                    <span class="flex items-center gap-2 font-semibold text-emerald-300"><span class="size-2 rounded-full bg-emerald-300"></span>Event live</span>
+                    {#if ownerViewMode === 'organizer'}
+                      <button class="min-h-10 font-medium text-primary" onclick={() => requestEventTabChange('timeline')}>Manage schedule</button>
+                      <button class="min-h-10 font-medium text-primary" onclick={() => requestEventTabChange('attendees')}>View attendees</button>
+                    {:else}
+                      {#if currentEvent.is_venue_enabled}
+                        <button class="min-h-10 font-medium text-primary" onclick={() => requestEventTabChange('venue')}>Venue map</button>
+                      {/if}
+                      {#if currentEvent.is_network_enabled}
+                        <button class="min-h-10 font-medium text-primary" onclick={() => requestEventTabChange('network')}>Meet people</button>
+                      {/if}
+                    {/if}
+                  </div>
+                {/if}
                 {#if liveSessions.length || nextSession}
                 <div class="mt-4 flex flex-wrap items-stretch gap-2 wrap-anywhere">
                 {#if liveSessions.length > 0}
@@ -3672,7 +3724,7 @@
           >
             <!-- Scrollable tabs wrapper -->
             <div
-              class="event-navigation"
+              class="event-navigation" class:live-navigation={isEventLive}
             >
               <Tabs.List
                 class="flex min-w-max"
@@ -4535,6 +4587,7 @@
                       <button
                         aria-pressed={networkFilter === pill.value}
                         onclick={() => {
+                          networkFilterChosen = true;
                           networkFilter = pill.value;
                           if (pill.value === "received")
                             connectionFilter = pill.value;
@@ -4803,6 +4856,7 @@
                     {:else if $matchesStore.length}
                       <div class="people-grid">
                         {#each $matchesStore as match, i}
+                          {@const topics = sharedTopics(networkingProfile, match)}
                           {@const conn = $connectionsStore.find(
                             (c) =>
                               c.sender_user_id === match.user_id ||
@@ -4841,6 +4895,9 @@
                                   </span>
                                 </div>
 
+                                {#if topics.length}
+                                  <p class="mt-3 text-sm text-ink-300">In common · <span class="text-primary capitalize">{topics.join(' · ')}</span></p>
+                                {/if}
                                 <Tabs.Root value="why" class="mt-4">
                                   <Tabs.List
                                     class="grid w-full grid-cols-2 rounded-xl border border-white/10 bg-white/5 p-1"

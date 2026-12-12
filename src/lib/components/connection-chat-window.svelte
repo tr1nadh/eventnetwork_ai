@@ -11,6 +11,39 @@
   export let connection = null;
   export let currentUserId = null;
   export let history = [];
+  export let onSeen = () => {};
+  export let onSelect = () => {};
+
+  let deliveredThrough = 0;
+  let pageVisible = true;
+
+  $: if (messagesReady && pageVisible && messages.length && connection?.id === activeConnectionId) {
+    onSeen(activeConnectionId, messages.at(-1));
+  }
+
+  // Only acknowledge messages actually received by a chat client. No message
+  // text or participant identifier travels in the ephemeral broadcast.
+  async function fingerprint(id) {
+    if (!id || !globalThis.crypto?.subtle) return null;
+    const bytes = new TextEncoder().encode('evenai:delivery:' + id);
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), n => n.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function acknowledge(message, version) {
+    if (!message || message.sender_user_id === currentUserId) return;
+    const token = await fingerprint(message.id);
+    if (token && version === loadVersion && channel) {
+      await channel.send({ type: 'broadcast', event: 'delivered', payload: { token } });
+    }
+  }
+
+  async function receiveReceipt(token, version, id) {
+    if (!token || version !== loadVersion) return;
+    const last = messages.findLast(item => item.sender_user_id === currentUserId);
+    if (!last || token !== await fingerprint(last.id) || version !== loadVersion) return;
+    deliveredThrough = Date.parse(last.created_at);
+    try { localStorage.setItem('evenai:delivered:' + currentUserId + ':' + id, String(deliveredThrough)); } catch {}
+  }
 
   const supabase = createSupabaseBrowserClient();
   const timeFormatter = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
@@ -82,6 +115,8 @@
     prepOpen = false;
     prepConnection = null;
     activeConnectionId = selectedConnection.id;
+    deliveredThrough = 0;
+    try { deliveredThrough = Number(localStorage.getItem('evenai:delivered:' + currentUserId + ':' + activeConnectionId)) || 0; } catch {}
     loadingMessages = true;
     sendingMessage = false;
     loadError = '';
@@ -96,13 +131,21 @@
 
       setConnectionMessages(selectedConnection.id, payload.messages ?? []);
       channel = supabase
-        .channel(`connection-chat-${selectedConnection.id}-${Date.now()}`)
+        .channel('connection-chat-' + selectedConnection.id)
+        .on('broadcast', { event: 'delivered' }, ({ payload }) => {
+          void receiveReceipt(payload?.token, currentLoad, selectedConnection.id);
+        })
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `connection_id=eq.${selectedConnection.id}` }, async (payload) => {
           if (currentLoad !== loadVersion) return;
           appendConnectionMessage(selectedConnection.id, payload.new);
+          void acknowledge(payload.new, currentLoad);
           await queueScroll();
         })
-        .subscribe();
+        .subscribe(status => {
+          if (status === 'SUBSCRIBED') {
+            void acknowledge(payload.messages?.findLast(item => item.sender_user_id !== currentUserId), currentLoad);
+          }
+        });
       // Reveal the real messages before measuring, then set the scroll position
       // within the same render cycle so the first visible frame is the latest one.
       loadingMessages = false;
@@ -149,6 +192,8 @@
   }
 </script>
 
+<svelte:document onvisibilitychange={() => pageVisible = !document.hidden} />
+
 {#if connection}
   <section class="flex min-h-0 flex-1 flex-col overflow-hidden bg-background lg:h-full lg:flex-none">
     <header class="border-b border-white/8 bg-card px-5 py-4">
@@ -166,7 +211,11 @@
         <div class="mt-3 flex max-h-24 flex-wrap gap-2 overflow-y-auto">
           {#each history as item (item.id)}
             <div class="flex max-w-full flex-wrap items-center gap-x-3 rounded-lg bg-white/5 px-3 text-xs text-ink-300">
-              <span class="py-2 wrap-anywhere">{item.event_name}</span>
+              {#if history.length > 1}
+                <button class="min-h-10 wrap-anywhere text-left aria-pressed:text-primary" aria-pressed={item.id === connection.id} onclick={() => onSelect(item)}>{item.event_name}</button>
+              {:else}
+                <span class="py-2 wrap-anywhere">{item.event_name}</span>
+              {/if}
               {#if item.met_at}<span class="inline-flex items-center gap-1 py-2"><CalendarHeart size={13} class="text-teal-300" /> Met {formatDate(item.met_at)}</span>{/if}
               {#if item.status === 'accepted' && item.event_id && item.connection_type !== 'network_card'}
                 <button type="button" class="inline-flex min-h-10 items-center gap-1 font-medium text-primary hover:underline"
@@ -202,7 +251,11 @@
           <div class={`flex ${message.sender_user_id === currentUserId ? 'justify-end' : 'justify-start'}`}>
             <div class={`max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm ${message.sender_user_id === currentUserId ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-bl-md border border-white/10 bg-white/8 text-white'}`}>
               <p class="whitespace-pre-wrap [overflow-wrap:anywhere] leading-6">{message.message}</p>
-              <p class={`mt-1 text-[10px] ${message.sender_user_id === currentUserId ? 'text-slate-950/60' : 'text-ink-400'}`}>{formatTime(message.created_at)}</p>
+              <p class={`mt-1 text-[10px] ${message.sender_user_id === currentUserId ? 'text-slate-950/60' : 'text-ink-400'}`}>{formatTime(message.created_at)}
+                {#if message.sender_user_id === currentUserId}
+                  · {Date.parse(message.created_at) <= deliveredThrough ? 'Delivered' : 'Sent'}
+                {/if}
+              </p>
             </div>
           </div>
         {/each}

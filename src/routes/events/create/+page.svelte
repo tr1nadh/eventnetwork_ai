@@ -94,6 +94,56 @@
   let endDate = getFormattedDateStr(defaultEndObj);
   let endTimeVal = `${String(defaultEndObj.getHours()).padStart(2, '0')}:${String(defaultEndObj.getMinutes()).padStart(2, '0')}`;
 
+  const draftKey = 'evenai:create:v1:' + data.user.id;
+  const initial = { name, description, slug, eventFormat, location, googleMapUrl, eventMeetingUrl, isPublic, allowJoinAfterStart, isApprovalRequired, isVenueEnabled, isNetworkEnabled, isAnnouncementsEnabled, maxAttendees, isAttendeesRegisterLimited, startDate, startTimeVal, endDate, endTimeVal };
+  let ready = false;
+  let draftStatus = '';
+  let confirmDiscard = false;
+
+  function restoreFields(values) {
+    ({ name, description, slug, eventFormat, location, googleMapUrl, eventMeetingUrl, isPublic, allowJoinAfterStart, isApprovalRequired, isVenueEnabled, isNetworkEnabled, isAnnouncementsEnabled, maxAttendees, isAttendeesRegisterLimited, startDate, startTimeVal, endDate, endTimeVal } = values);
+  }
+
+  onMount(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(draftKey));
+      if (saved && Object.keys(initial).every(key => typeof saved[key] === typeof initial[key])
+          && ['online', 'offline', 'hybrid'].includes(saved.eventFormat)) {
+        restoreFields(saved);
+        draftStatus = 'Draft restored on this device';
+      }
+    } catch {
+      draftStatus = 'Draft storage unavailable';
+    }
+    ready = true;
+  });
+
+  $: if (ready) saveDraft({ name, description, slug, eventFormat, location, googleMapUrl, eventMeetingUrl, isPublic, allowJoinAfterStart, isApprovalRequired, isVenueEnabled, isNetworkEnabled, isAnnouncementsEnabled, maxAttendees, isAttendeesRegisterLimited, startDate, startTimeVal, endDate, endTimeVal });
+
+  function saveDraft(values) {
+    try {
+      const json = JSON.stringify(values);
+      if (json === JSON.stringify(initial)) {
+        if (draftStatus) localStorage.removeItem(draftKey);
+        draftStatus = '';
+      } else if (localStorage.getItem(draftKey) !== json) {
+        localStorage.setItem(draftKey, json);
+        draftStatus = 'Draft saved on this device';
+      }
+    } catch {
+      draftStatus = 'Draft could not be saved';
+    }
+  }
+
+  function discardDraft() {
+    confirmDiscard = false;
+    restoreFields(initial);
+    createError = null;
+    visited = new Set();
+    try { localStorage.removeItem(draftKey); draftStatus = ''; }
+    catch { draftStatus = 'Draft storage unavailable'; }
+  }
+
   // Keep computed ISO timestamps in sync
   $: startTimeIso = startDate && startTimeVal ? `${startDate}T${startTimeVal}:00` : '';
   $: endTimeIso = endDate && endTimeVal ? `${endDate}T${endTimeVal}:00` : '';
@@ -409,6 +459,9 @@
         return false;
       }
 
+      ready = false;
+      try { localStorage.removeItem(draftKey); } catch { /* Creation already succeeded. */ }
+      draftStatus = '';
       toast.success('Event created', {
         description: 'Your new event is now available in My Events.',
       });
@@ -439,6 +492,17 @@
         <h1 class="workspace-title">
           Create event
         </h1>
+        {#if draftStatus}
+          <div class="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-ink-400">
+            <span role="status">{draftStatus}</span>
+            {#if confirmDiscard}
+              <button class="min-h-10 text-red-300" onclick={discardDraft}>Discard draft</button>
+              <button class="min-h-10 text-white" onclick={() => confirmDiscard = false}>Keep editing</button>
+            {:else}
+              <button disabled={creatingEvent} class="min-h-10 text-primary" onclick={() => confirmDiscard = true}>Start over</button>
+            {/if}
+          </div>
+        {/if}
       </div>
       <Button
         variant="secondary"

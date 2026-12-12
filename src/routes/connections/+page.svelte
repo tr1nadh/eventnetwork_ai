@@ -1,6 +1,8 @@
 <script>
 
   import { ArrowLeft, CalendarHeart, Check, ChevronRight, LoaderCircle, Lock, MessageCircle, X } from "@lucide/svelte";
+  import { page } from "$app/stores";
+  import { replaceState } from "$app/navigation";
   import PageShell from "$lib/components/page-shell.svelte";
   import Sidebar from "$lib/components/sidebar.svelte";
 
@@ -8,7 +10,8 @@
   import { goto } from "$app/navigation";
   import { browser } from "$app/environment";
   import { clearAllEventStores } from "$lib/stores/eventStore";
-  import { clearAllChatStores } from "$lib/stores/chatStore";
+  import { onDestroy } from "svelte";
+  import { chatMessagesStore, clearAllChatStores } from "$lib/stores/chatStore";
   import { Avatar, AvatarFallback, AvatarImage } from "$lib/components/ui/avatar/index.js";
   import { Button } from "$lib/components/ui/button/index.js";
   import { toast } from "$lib/components/ui/sonner/index.js";
@@ -56,6 +59,49 @@
   function getInitials(name) { return (name ?? "?").split(" ").map((part) => part[0]).filter(Boolean).slice(0, 2).join("").toUpperCase(); }
   function otherUserId(connection) { return connection.sender_user_id === data.user?.id ? connection.receiver_user_id : connection.sender_user_id; }
 
+  let seen = {};
+  let inboxChannel;
+  let inboxIds = '';
+  let inboxVersion = 0;
+  const seenKey = id => 'evenai:seen:' + data.user.id + ':' + id;
+  const timestamp = message => Date.parse(message?.created_at) || 0;
+  const activity = row => timestamp(row.lastMessage) || Date.parse(row.updated_at ?? row.created_at);
+
+  function markSeen(id, message) {
+    if (!id || !message?.id || seen[id] === message.id || document.hidden) return;
+    seen[id] = message.id;
+    try { localStorage.setItem(seenKey(id), message.id); } catch { /* Keep in memory. */ }
+  }
+
+  function watchInbox(rows) {
+    const ids = rows.filter(row => row.status === 'accepted').map(row => row.id);
+    const key = ids.join(',');
+    if (key === inboxIds) return;
+    inboxIds = key;
+    if (inboxChannel) supabase.removeChannel(inboxChannel);
+    if (!key) return;
+    for (const id of ids) {
+      try { seen[id] ??= localStorage.getItem(seenKey(id)); } catch { /* Storage disabled. */ }
+    }
+    inboxChannel = supabase.channel('inbox-' + data.user.id + '-' + ++inboxVersion);
+    for (let i = 0; i < ids.length; i += 100) {
+      inboxChannel.on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'messages',
+        filter: 'connection_id=in.(' + ids.slice(i, i + 100).join(',') + ')'
+      }, ({ new: message }) => {
+        connections = connections.map(row => row.id === message.connection_id && row.status === 'accepted'
+          && timestamp(message) >= timestamp(row.lastMessage) ? { ...row, lastMessage: message } : row);
+      });
+    }
+    inboxChannel.subscribe();
+  }
+  $: if (browser) watchInbox(connections);
+  onDestroy(() => { if (inboxChannel) supabase.removeChannel(inboxChannel); });
+
+  function preview(row, stored) {
+    const cached = stored[row.id]?.at(-1);
+    return timestamp(cached) > timestamp(row.lastMessage) ? { ...row, lastMessage: cached } : row;
+  }
   function groupPeople(rows) {
     const people = new Map();
     for (const connection of rows) {
@@ -64,12 +110,12 @@
       people.get(userId).connections.push(connection);
     }
     return [...people.values()].map((person) => {
-      const history = [...person.connections].sort((a, b) => new Date(b.updated_at ?? b.created_at) - new Date(a.updated_at ?? a.created_at));
+      const history = [...person.connections].sort((a, b) => activity(b) - activity(a));
       return { ...person, connection: history[0], history, hasMet: history.some((connection) => Boolean(connection.met_at)) };
-    }).sort((a, b) => new Date(b.connection?.updated_at ?? b.connection?.created_at ?? 0) - new Date(a.connection?.updated_at ?? a.connection?.created_at ?? 0));
+    }).sort((a, b) => activity(b.connection) - activity(a.connection));
   }
 
-  $: acceptedPeople = groupPeople(connections.filter((connection) => connection.status === "accepted"));
+  $: acceptedPeople = groupPeople(connections.filter((connection) => connection.status === "accepted").map(row => preview(row, $chatMessagesStore)));
   $: sentRequests = matches.filter((connection) => connection.sender_user_id === data.user?.id && connection.status === "pending");
   $: receivedRequests = matches.filter((connection) => connection.receiver_user_id === data.user?.id && connection.status === "pending");
 
@@ -84,12 +130,12 @@
 
   async function fetchAllConnections() {
     loadingConnections = true;
-    connectionsPage = 1;
     try {
       const res = await fetch("/api/connections?filter=all&page=1&limit=50", { credentials: "include" });
       if (!res.ok) throw new Error("Failed to fetch connections");
       const payload = await res.json();
       connections = payload.connections ?? [];
+      connectionsPage = 1;
       connectionsHasMore = Boolean(payload.hasMore);
       connectionsError = false;
     } catch {
@@ -118,10 +164,53 @@
     }
   }
 
+  function isUnread(row, markers = seen) {
+    const message = row.lastMessage;
+    return message && message.sender_user_id !== data.user.id && markers[row.id] !== message.id;
+  }
+  const previewTime = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
+  function when(value) {
+    const date = new Date(value);
+    return date.toDateString() === new Date().toDateString() ? previewTime.format(date) : dateFormatter.format(date);
+  }
+
+  // A scanned connection can be older than the currently loaded inbox page.
+  $: if (browser && !loadingConnections && $page.url.searchParams.has('chat')) {
+    openScannedChat($page.url.searchParams.get('chat'));
+  }
+
+  async function openScannedChat(id) {
+    const url = new URL($page.url);
+    url.searchParams.delete('chat');
+    replaceState(url, $page.state);
+    let row = connections.find(item => item.id === id && item.status === 'accepted');
+    if (!row) {
+      try {
+        const res = await fetch('/api/connections?filter=connected&connection_id=' + encodeURIComponent(id));
+        if (res.ok) row = (await res.json()).connections.find(item => item.id === id && item.status === 'accepted');
+      } catch { /* Allow returning to the inbox if the connection is unavailable. */ }
+      if (!row) {
+        toast.error('Could not open this chat. Please try again.');
+        return;
+      }
+      connections = [row, ...connections.filter(item => item.id !== id)];
+    }
+    search = '';
+    selectedRequest = null;
+    selectedHistory = connections.filter(item => item.status === 'accepted' && otherUserId(item) === otherUserId(row))
+      .sort((a, b) => activity(b) - activity(a));
+    selectedConnection = row;
+  }
+
   function openPerson(person) {
     selectedRequest = null;
-    selectedConnection = person.connection;
+    selectedConnection = person.history.find(row => isUnread(row)) ?? person.connection;
     selectedHistory = person.history;
+  }
+
+  function selectEventChat(row) {
+    if (row.id === selectedConnection?.id) return;
+    selectedConnection = row;
   }
 
   function openPendingRequest(connection, type) {
@@ -183,14 +272,28 @@
           {:else if connectionsError}
             <div class="px-4 py-6">
               <p role="alert">Could not load connections.</p>
-              <Button variant="outline" class="mt-4" onclick={fetchAllConnections}>Try again</Button>
+              <Button variant="outline" class="mt-4" onclick={() => fetchAllConnections()}>Try again</Button>
             </div>
           {:else}
             <div class="border-b border-white/8 px-4 py-3 text-sm font-semibold text-ink-400">Chats</div>
             {#if visiblePeople.length}
               {#each visiblePeople as person (person.userId)}
-                <button type="button" onclick={() => openPerson(person)} class="flex w-full items-center gap-3 border-b border-white/5 px-4 py-3 text-left transition hover:bg-white/5 {person.hasMet ? 'bg-teal-400/[0.04]' : ''} {selectedConnection?.id === person.connection?.id ? 'bg-white/8' : ''}">
-                  <Avatar class="size-10 shrink-0 border {person.hasMet ? 'border-teal-400/40' : 'border-white/10'}"><AvatarImage src={person.profile?.avatar_url ?? undefined} /><AvatarFallback>{getInitials(person.profile?.display_name)}</AvatarFallback></Avatar><span class="min-w-0 flex-1"><span class="flex items-center gap-1 truncate text-sm font-medium text-white">{person.profile?.display_name ?? "Unknown"}{#if person.hasMet}<CalendarHeart size={13} class="shrink-0 text-teal-300" />{/if}</span><span class="block truncate text-xs {person.hasMet ? 'text-teal-200/80' : 'text-ink-500'}">{person.hasMet ? 'Met' : person.connection?.event_name ?? 'Connected'}</span></span>
+                {@const last = person.connection.lastMessage}
+                {@const unread = person.history.some(row => isUnread(row, seen))}
+                <button type="button" onclick={() => openPerson(person)} class="flex w-full items-center gap-3 border-b border-white/5 px-4 py-3 text-left transition hover:bg-white/5 {person.hasMet ? 'bg-teal-400/[0.04]' : ''} {person.history.some(row => row.id === selectedConnection?.id) ? 'bg-white/8' : ''}">
+                  <Avatar class="size-10 shrink-0 border {person.hasMet ? 'border-teal-400/40' : 'border-white/10'}"><AvatarImage src={person.profile?.avatar_url ?? undefined} /><AvatarFallback>{getInitials(person.profile?.display_name)}</AvatarFallback></Avatar>
+                  <span class="min-w-0 flex-1">
+                    <span class="flex items-center gap-1.5">
+                      <span class="flex-1 truncate text-sm font-semibold">{person.profile?.display_name ?? 'Unknown'}</span>
+                      {#if person.hasMet}<CalendarHeart size={13} class="shrink-0 text-teal-300" />{/if}
+                      {#if last}<time class="text-xs text-ink-400" datetime={last.created_at}>{when(last.created_at)}</time>{/if}
+                    </span>
+                    <span class="mt-1 flex items-center gap-2 text-xs">
+                      <span class="flex-1 truncate {unread ? 'text-white' : 'text-ink-400'}">{last ? (last.sender_user_id === data.user.id ? 'You · ' : '') + last.message : person.connection.event_name ?? 'Connected'}</span>
+                      {#if unread}<span class="rounded-full bg-primary/15 px-2 py-0.5 text-primary">New</span>{/if}
+                    </span>
+                  </span>
+
                 </button>
               {/each}
             {:else}<p class="px-4 py-8 text-center text-sm text-ink-500">{#if query}No matching chats.{:else}No accepted connections yet.<a href="/discover" class="mt-2 block text-primary underline underline-offset-4">Discover events</a>{/if}</p>{/if}
@@ -234,7 +337,7 @@
                 <div class="ml-auto h-10 w-44 rounded-2xl bg-primary/20"></div>
               </div>
             </div>
-          {:then module}<svelte:component this={module.default} connection={selectedConnection} currentUserId={data.user?.id} history={selectedHistory} />{:catch}<p role="alert">Could not load chat. Please reload and retry.</p>{/await}
+          {:then module}<svelte:component this={module.default} connection={selectedConnection} currentUserId={data.user?.id} history={selectedHistory} onSeen={markSeen} onSelect={selectEventChat} />{:catch}<p role="alert">Could not load chat. Please reload and retry.</p>{/await}
         {:else if selectedRequest}
           <div class="flex h-full min-h-0 flex-col items-center justify-center rounded-2xl border border-white/8 bg-white/[0.02] px-6 text-center">
             <Avatar class="mb-4 size-16 border border-white/10"><AvatarImage src={selectedRequest.profile?.avatar_url ?? undefined} /><AvatarFallback>{getInitials(selectedRequest.profile?.display_name)}</AvatarFallback></Avatar><h2 class="text-xl font-semibold text-white">{selectedRequest.profile?.display_name ?? "Connection request"}</h2><p class="mt-2 max-w-sm text-sm leading-6 text-ink-400">{selectedRequest.type === "received" ? `Wants to connect with you from ${selectedRequest.event_name}.` : `Your request from ${selectedRequest.event_name} is awaiting acceptance. Chat will unlock once they accept.`}</p>

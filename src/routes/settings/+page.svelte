@@ -45,7 +45,7 @@
     </header>
     <form class="workspace-panel max-w-2xl p-5 sm:p-8" onsubmit={(event) => { event.preventDefault(); if (name.trim() && !saving) save(); }}>
       <h2 class="text-xl font-semibold">Display name</h2>
-      <p class="mt-2 max-w-prose text-sm leading-6 text-ink-400">Your name appears on your Network Card, event profiles, and connections.</p>
+      <p class="mt-2 max-w-prose text-sm leading-6 text-ink-400">This name appears across events and connections.</p>
       <label class="mt-6 block text-sm font-medium text-ink-200" for="name">Your name<Input id="name" bind:value={name} class="mt-2 border-white/10 bg-white/5 text-white" maxlength="80" /></label>
       <p class="mt-2 text-right text-xs tabular-nums text-ink-400">{name.length} / 80</p>
       <Button class="mt-4 w-full gap-2 sm:w-auto" disabled={saving || !name.trim()} type="submit">{#if saving}<LoaderCircle size={16} class="animate-spin" /> Saving…{:else}<Save size={16} /> Save name{/if}</Button>

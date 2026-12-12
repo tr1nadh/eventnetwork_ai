@@ -1,5 +1,5 @@
 <script>
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import EventListItem from "$lib/components/event-list-item.svelte";
   import {
     Sparkles,
@@ -58,6 +58,16 @@
   let openingSlug = null;
 
   let statusFilter = "all";
+  export const snapshot = {
+    capture: () => ({ statusFilter, scroll: window.scrollY }),
+    restore: async (state) => {
+      statusFilter = state.statusFilter;
+      const listing = data.eventList;
+      await listing.catch(() => null);
+      await tick();
+      if (listing === data.eventList) window.scrollTo(0, state.scroll);
+    }
+  };
 
   // Reset client-side sub-filter only when the URL filter tab changes
   let _lastFilter = data.filter;
@@ -122,7 +132,7 @@
     openingSlug = slug;
     const from = window.location.pathname + window.location.search;
     try {
-      await goto(`/event/${slug}?from=${encodeURIComponent(from)}`);
+      await goto(`/event/${slug}?from=${encodeURIComponent(from)}`, { state: { fromListing: true } });
     } finally {
       openingSlug = null;
     }

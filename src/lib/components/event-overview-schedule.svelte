@@ -7,7 +7,7 @@
   export let venueEnabled = false;
 </script>
 
-<section class="space-y-2 pt-3" aria-label="Event schedule">
+<section class="space-y-2 border-t border-border pt-6" aria-label="Event schedule">
   <div>
     <h3 class="text-xl font-semibold tracking-tight text-white">Event schedule</h3>
     {#if items.length}<p class="mt-2 text-sm text-ink-400">{items.length} {items.length === 1 ? 'session' : 'sessions'} planned</p>{/if}

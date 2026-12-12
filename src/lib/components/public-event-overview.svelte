@@ -2,7 +2,7 @@
   import EventOverviewSchedule from "$lib/components/event-overview-schedule.svelte";
   import EventDateTime from "$lib/components/event-date-time.svelte";
   import { page } from '$app/stores';
-  import { Copy, Check, LoaderCircle, MapPin } from '@lucide/svelte';
+  import { Copy, Check, ExternalLink, LoaderCircle, MapPin } from '@lucide/svelte';
   import { Button } from '$lib/components/ui/button/index.js';
 
   export let data;
@@ -23,6 +23,8 @@
   let showMap = false;
   export let onLocation = undefined;
   $: format = currentEvent.event_format || "offline";
+  $: address = currentEvent.location?.trim() || currentEvent.city?.trim();
+  $: mapsUrl = currentEvent.google_map_url?.trim();
   export let formatTimelineTimeRange;
 </script>
 
@@ -86,14 +88,21 @@
     {#if !data.isParticipant && !data.isOrganizer}<h1 class="text-3xl font-bold tracking-tight sm:text-5xl">{currentEvent.name}</h1>{/if}
     {#if currentEvent.description}<p class="max-w-prose whitespace-pre-line leading-7 text-ink-300">{currentEvent.description}</p>{/if}
   </div>
-  <div class="workspace-panel grid min-w-0 items-center gap-4 p-5 wrap-anywhere sm:p-6">
+  <div class="grid min-w-0 gap-4 wrap-anywhere">
     <EventDateTime start={currentEvent.start_time} end={currentEvent.end_time} fallback={currentEvent.date || 'Date to be announced'} />
-    {#if format !== 'online'}
-      {#if currentEvent.location || currentEvent.city}<p class="flex items-start gap-2 text-ink-200"><MapPin size={18} class="mt-1 shrink-0"/>{currentEvent.location || currentEvent.city}</p>{/if}
-      {#if currentEvent.google_map_url}<a class="inline-flex min-h-11 w-fit items-center rounded-lg border border-white/20 px-4 py-2 text-sm" href={currentEvent.google_map_url} target="_blank" rel="noopener noreferrer">Get directions</a>{/if}
+    {#if format !== 'online' && mapsUrl}
+      <a class="inline-flex min-h-11 max-w-full items-center gap-2 justify-self-start rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4"
+        href={mapsUrl} target="_blank" rel="noopener noreferrer">
+        <MapPin size={18} class="shrink-0" aria-hidden="true" />
+        <span class="min-w-0">{address || 'View on Google Maps'}</span>
+        <ExternalLink size={15} class="shrink-0" aria-hidden="true" />
+        <span class="sr-only">(opens in a new tab)</span>
+      </a>
+    {:else if format !== 'online' && address}
+      <p class="flex items-start gap-2 text-ink-200"><MapPin size={18} class="mt-1 shrink-0" aria-hidden="true" />{address}</p>
     {/if}
     {#if data.user && data.isParticipant && format !== 'offline' && currentEvent.event_meeting_url}
-      <a class="inline-flex min-h-11 w-fit items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground" href={currentEvent.event_meeting_url} target="_blank" rel="noopener noreferrer">Join meeting</a>
+      <a class="inline-flex min-h-11 items-center justify-self-start rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground" href={currentEvent.event_meeting_url} target="_blank" rel="noopener noreferrer">Join meeting</a>
     {/if}
   </div>
   {#if !data.isParticipant && !data.isOrganizer}<div class="max-w-sm" class:registration-bar={!isEventEnded && !isAttendeeRegistrationFull && !isJoinAfterStartClosed}>

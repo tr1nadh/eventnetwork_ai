@@ -558,10 +558,6 @@
   }
 
   async function openEvent(slug) {
-    if (!data.user) {
-      sidebar.promptSignIn('this event', `/event/${slug}?from=${encodeURIComponent(window.location.pathname + window.location.search)}`);
-      return;
-    }
     if (openingSlug) return;
     openingSlug = slug;
     const from = window.location.pathname + window.location.search;

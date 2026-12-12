@@ -1,10 +1,7 @@
 <script>
   import NetworkAttendeeDirectory from "$lib/components/network-attendee-directory.svelte";
-  import EventOverviewSchedule from "$lib/components/event-overview-schedule.svelte";
   import { getUserStore } from "$lib/stores/userStore";
   import EventContentPlaceholder from "$lib/components/event-content-placeholder.svelte";
-  import OnlineEventJoin from "$lib/components/online-event-join.svelte";
-  import EventDateTime from "$lib/components/event-date-time.svelte";
   import { endTimeOnSameDay, oneHourAfter } from "$lib/event-datetime";
   import { slide, fade, fly } from "svelte/transition";
   import { goto, invalidateAll, afterNavigate, beforeNavigate } from "$app/navigation";
@@ -631,10 +628,10 @@
   let aiGenerationError = "";
 
   let copiedPublicUrl = false;
-  function copyPublicEventUrl() {
+  async function copyPublicEventUrl() {
     if (typeof window === "undefined") return;
     const fullUrl = `${window.location.origin}/event/${currentEvent.slug}`;
-    navigator.clipboard.writeText(fullUrl);
+    try { await navigator.clipboard.writeText(fullUrl); } catch { toast.error('Could not copy event link.'); return; }
     copiedPublicUrl = true;
     toast.success("Event link copied to clipboard!");
     setTimeout(() => (copiedPublicUrl = false), 2200);
@@ -1950,7 +1947,7 @@
           slug: settingsSlug,
           location: settingsLocation,
           google_map_url: settingsGoogleMapUrl,
-          event_meeting_url: settingsMeetingUrl,
+          event_meeting_url: settingsMeetingUrl || (data.isParticipant ? null : undefined),
           event_format: settingsEventFormat,
           event_logo_url: settingsLogoUrl || null,
           event_banner_url: settingsBannerUrl || null,
@@ -2085,7 +2082,7 @@
           event_format: editEventFormat,
           location: editEventLocation,
           google_map_url: editEventGoogleMapUrl,
-          event_meeting_url: editEventMeetingUrl,
+          event_meeting_url: editEventMeetingUrl || (data.isParticipant ? null : undefined),
           is_approval_required: editEventApprovalRequired,
           is_venue_enabled: editEventVenueEnabled,
           is_announcements_enabled: editEventAnnouncementsEnabled,
@@ -2959,6 +2956,27 @@
   />
 </svelte:head>
 
+{#snippet overview()}
+  <PublicEventOverview
+            {data}
+            {currentEvent}
+            {currentTime}
+            {timelineItems}
+            {loadingTimeline}
+            timelineError={timelineLoadError}
+            {isEventEnded}
+            {isAttendeeRegistrationFull}
+            {isJoinAfterStartClosed}
+            {joining}
+            {signingIn}
+            {copiedPublicUrl}
+            {copyPublicEventUrl}
+            {joinEvent}
+            onLocation={data.isParticipant || data.isOrganizer ? jumpToVenueLocation : undefined}
+            {formatTimelineTimeRange}
+          />
+{/snippet}
+
 <PageShell>
   <Sidebar user={data.user} {signingOut} {signingIn} onSignOut={signOut} onSignIn={signInWithGoogle} />
   <main class="workspace-page">
@@ -3258,24 +3276,7 @@
           <!-- ═══════════════════════════════════════════════════════════════════ -->
           <!-- ══ PUBLIC EVENT OVERVIEW (NON-AUTHENTICATED / VISITING USERS)     ══ -->
           <!-- ═══════════════════════════════════════════════════════════════════ -->
-          <PublicEventOverview
-            {data}
-            {currentEvent}
-            {currentTime}
-            {timelineItems}
-            {loadingTimeline}
-            timelineError={timelineLoadError}
-            {isEventEnded}
-            {isAttendeeRegistrationFull}
-            {isJoinAfterStartClosed}
-            {joining}
-            {signingIn}
-            {copiedPublicUrl}
-            {copyPublicEventUrl}
-            {joinEvent}
-            {getCategoryColor}
-            {formatTimelineTimeRange}
-          />
+          {@render overview()}
         {:else}
           <!-- ═══════════════════════════════════════════════════════════════════ -->
           <!-- ══ WORKSPACE FOR PARTICIPANTS & ORGANIZERS                       ══ -->
@@ -3792,118 +3793,7 @@
 
             <!-- Details tab — Premium Overview redesign -->
             <Tabs.Content value="details" class="mt-4">
-              <div class="space-y-5 animate-fade-in">
-                <!-- ── Hero Status Banner ── -->
-                <div
-                  class="relative overflow-hidden rounded-3xl border border-white/8 bg-gradient-to-br from-white/5 via-white/2 to-transparent backdrop-blur-xl"
-                >
-                  <!-- Accent top bar -->
-                  <div
-                    class="h-[3px] w-full {isEventLive
-                      ? 'bg-gradient-to-r from-emerald-400 via-emerald-300/60 to-transparent'
-                      : isEventEnded
-                        ? 'bg-gradient-to-r from-slate-500 via-slate-400/40 to-transparent'
-                        : 'bg-gradient-to-r from-amber-400 via-amber-300/60 to-transparent'}"
-                  ></div>
-
-                  <div class="p-6 sm:p-8 lg:p-10 space-y-5">
-                    <!-- Status pill row -->
-                    <div class="flex flex-wrap items-center gap-2">
-                      {#if isEventLive}
-                        <span
-                          class="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-emerald-300"
-                        >
-                          <span class="relative flex h-2 w-2">
-                            <span
-                              class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"
-                            ></span>
-                            <span
-                              class="relative inline-flex h-2 w-2 rounded-full bg-emerald-400"
-                            ></span>
-                          </span>
-                          Live Now
-                        </span>
-                      {:else if isEventEnded}
-                        <span
-                          class="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-ink-400"
-                        >
-                          <CheckCheck size={12} />
-                          Event Ended
-                        </span>
-                      {:else if currentEvent.start_time}
-                        <span
-                          class="inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/8 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-amber-300"
-                        >
-                          <CalendarClock size={12} />
-                          Upcoming
-                        </span>
-                      {/if}
-                    </div>
-
-                    <!-- About section -->
-                    {#if currentEvent.description}
-                      <div>
-                        <h3 class="mb-3 text-xl font-semibold tracking-tight text-white">About this event</h3>
-                        <p class="text-sm leading-7 text-ink-200 max-w-prose">
-                          {currentEvent.description}
-                        </p>
-                      </div>
-                    {/if}
-
-                    <!-- Date / Location / Attendees row -->
-                    <div class="flex flex-wrap gap-2">
-                      {#if currentEvent.start_time && currentEvent.event_format !== "online" && currentEvent.event_format !== "hybrid"}
-                        <EventDateTime start={currentEvent.start_time} end={currentEvent.end_time} />
-                      {/if}
-
-
-
-                      {#if currentEvent.location && currentEvent.event_format !== "online"}
-                        <span
-                          class="inline-flex items-center gap-1.5 text-xs text-ink-300 bg-white/4 border border-white/8 px-3 py-1.5 rounded-lg"
-                        >
-                          <MapPin size={13} class="text-amber-400" />
-                          {currentEvent.location}
-                        </span>
-                      {/if}
-
-                      {#if currentEvent.event_format !== "online" && currentEvent.google_map_url}
-                        <a
-                          href={currentEvent.google_map_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          class="inline-flex items-center gap-1.5 text-xs text-amber-300 hover:text-white bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/25 px-3 py-1.5 rounded-lg transition-colors font-medium"
-                        >
-                          <MapPin size={13} class="text-amber-400" />
-                          Google Maps
-                        </a>
-                      {/if}
-
-                      {#if currentEvent.attendees_count > 0}
-                        <span
-                          class="inline-flex items-center gap-1.5 text-xs text-ink-300 bg-white/4 border border-white/8 px-3 py-1.5 rounded-lg"
-                        >
-                          <Users size={13} class="text-cyan-400" />
-                          {currentEvent.attendees_count} attendee{currentEvent.attendees_count ===
-                          1
-                            ? ""
-                            : "s"}
-                        </span>
-                      {/if}
-                    </div>
-                  </div>
-                </div>
-
-                {#if currentEvent.event_format === "online" || currentEvent.event_format === "hybrid"}
-                  <OnlineEventJoin event={currentEvent} now={currentTime} />
-                {/if}
-
-                {#if loadingTimeline || timelineLoadError}
-                  <EventContentPlaceholder label="the schedule" failed={timelineLoadError && !loadingTimeline} />
-                {:else}
-                  <EventOverviewSchedule items={timelineItems} now={currentTime} formatTime={formatTimelineTimeRange} onLocation={jumpToVenueLocation} venueEnabled={currentEvent.is_venue_enabled} />
-                {/if}
-              </div>
+              {@render overview()}
             </Tabs.Content>
 
             <!-- Attendees Tab -->

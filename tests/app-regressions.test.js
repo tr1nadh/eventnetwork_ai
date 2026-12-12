@@ -190,7 +190,7 @@ test('guest navigation keeps Discover open and redirects protected deep links', 
     await assert.rejects(visit(path), { status: 303, location: '/discover?next=' + encodeURIComponent(path) });
   }
   const eventPath = '/event/example?from=discover';
-  await assert.rejects(visit('/event/[slug]', eventPath), { status: 303, location: '/discover?next=' + encodeURIComponent(eventPath) });
+  assert.equal(await visit('/event/[slug]', eventPath), 'allowed');
   await assert.rejects(visit('/'), { status: 303, location: '/discover' });
 });
 
@@ -260,6 +260,31 @@ test('event details can render while the schedule and saved matches are still lo
   } finally {
     finishMatches({ data: [] });
     await finished;
+  }
+});
+
+test('public event details only fetch meeting links for joined registrations', async () => {
+  let status;
+  let meetingReads = 0;
+  admin = { from(table) {
+    let fields;
+    return {
+      data: [], select(value) { fields = value; return this; }, eq() { return this; }, order() { return this; },
+      maybeSingle() {
+        if (table === 'events' && fields === 'event_meeting_url') {
+          meetingReads++;
+          return { data: { event_meeting_url: 'https://meet.example/room' } };
+        }
+        if (table === 'events') return { data: { id: 'event', is_public: true, created_by: 'host' } };
+        return { data: table === 'event_participants' && status ? { status } : null };
+      }
+    };
+  } };
+  for (const registration of ['guest', 'unregistered', 'requested', 'waitlisted', 'joined']) {
+    status = registration;
+    const result = await loadEvent({ params: { slug: 'event' }, locals: { user: status === 'guest' ? null : user } });
+    assert.equal(result.event.event_meeting_url, status === 'joined' ? 'https://meet.example/room' : undefined);
+    assert.equal(meetingReads, status === 'joined' ? 1 : 0);
   }
 });
 

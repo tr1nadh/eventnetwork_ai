@@ -1,10 +1,6 @@
 import { listEvents } from '$lib/server/event-list';
-import { redirect } from '@sveltejs/kit';
 
 export const load = async ({ locals, url, cookies }) => {
-  if (!locals.user) {
-    throw redirect(303, '/');
-  }
 
   const q = url.searchParams.get('q') || '';
   const format = url.searchParams.get('format') || '';

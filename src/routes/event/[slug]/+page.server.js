@@ -6,15 +6,15 @@ import { error } from '@sveltejs/kit';
 
 async function loadViewerData(admin, eventId, userId, isOrganizer, knownStatus) {
   if (!userId) return {};
-  const [status, meeting, profileRes] = await Promise.all([
-    knownStatus !== undefined
-      ? Promise.resolve(knownStatus)
-      : getEventParticipantStatus(admin, eventId, userId),
-    admin.from('events').select('event_meeting_url').eq('id', eventId).maybeSingle(),
+  const status = knownStatus ?? await getEventParticipantStatus(admin, eventId, userId);
+  if (status !== 'joined' && !isOrganizer) return { status };
+  const [meeting, profileRes] = await Promise.all([
+    status === 'joined'
+      ? admin.from('events').select('event_meeting_url').eq('id', eventId).maybeSingle()
+      : Promise.resolve({ data: null }),
     admin.from('network_profiles').select('display_name, what_i_do, looking_for, about_me')
       .eq('event_id', eventId).eq('user_id', userId).maybeSingle(),
   ]);
-  if (status !== 'joined' && !isOrganizer) return { status };
   const matches = loadSavedNetworkMatches(admin, eventId, { id: userId }).catch(err => {
     console.error('Failed to load networking matches:', err);
     return [];

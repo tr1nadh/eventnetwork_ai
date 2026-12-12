@@ -51,7 +51,6 @@ export async function listEventsFromTables(admin, args) {
   const filter = args.list_filter;
   const discover = filter === 'discover';
   const fields = [cardFields];
-  if (!discover) fields.push('event_meeting_url');
   if (args.include_venue_map) fields.push('venue_map');
   function eventQuery(joinedOnly = false) {
     const projection = discover ? ['id,created_at,start_time,end_time,event_format'] : ['id,created_at'];
@@ -95,7 +94,7 @@ export async function listEventsFromTables(admin, args) {
     if (discover) cardsQuery = cardsQuery.eq('is_public', true);
     const [cards, memberships] = await Promise.all([
       cardsQuery.in('id', ids),
-      args.list_filter !== 'hosting' ? admin.from('event_participants').select('event_id')
+      args.viewer && args.list_filter !== 'hosting' ? admin.from('event_participants').select('event_id')
         .eq('user_id', args.viewer).eq('status', 'joined').in('event_id', ids) : { data: [] },
     ]);
     const failure = cards.error || memberships.error;

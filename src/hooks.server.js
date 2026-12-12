@@ -26,7 +26,7 @@ export const handle = async ({ event, resolve }) => {
   }
 
   const route = event.route.id;
-  if (!event.locals.user && route && route !== '/discover' && !route.startsWith('/auth/') && !route.startsWith('/api/')) {
+  if (!event.locals.user && route && route !== '/discover' && route !== '/event/[slug]' && !route.startsWith('/auth/') && !route.startsWith('/api/')) {
     const next = route === '/' ? event.url.searchParams.get('next') : event.url.pathname + event.url.search;
     redirect(303, next ? '/discover?next=' + encodeURIComponent(next) : '/discover');
   }

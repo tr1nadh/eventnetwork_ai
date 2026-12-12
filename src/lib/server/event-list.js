@@ -41,9 +41,9 @@ function dateBoundary(date, timeZone, nextDay = false) {
 }
 
 export async function listEvents(user, params, { includeVenueMap = false, includeImages = true } = {}) {
-  if (!user) throw error(401, 'Unauthorized.');
   const filter = params.get('filter') || 'all';
   const discover = filter === 'discover';
+  if (!user && !discover) throw error(401, 'Unauthorized.');
   const page = positiveInteger(params.get('page'), 1);
   const requestedLimit = positiveInteger(params.get('limit'), discover ? 9 : 12);
   const limit = discover ? requestedLimit : Math.min(50, requestedLimit);
@@ -52,7 +52,7 @@ export async function listEvents(user, params, { includeVenueMap = false, includ
   const timeZone = discoveryTimeZone(discover && params.get('tz'));
   const admin = createSupabaseAdminClient();
   const { events, total, ...metadata } = await loadPage(admin, {
-    viewer: user.id, list_filter: filter, search_text: params.get('q') || '',
+    viewer: user?.id ?? null, list_filter: filter, search_text: params.get('q') || '',
     format_filter: params.get('format') || '', status_filter: params.get('status') || 'all',
     period_start: discover ? dateBoundary(start, timeZone) : null,
     period_end: discover ? dateBoundary(end, timeZone, true) : null,
@@ -62,7 +62,7 @@ export async function listEvents(user, params, { includeVenueMap = false, includ
   const urls = includeImages ? await signEventImages(admin, events) : {};
   return {
     ...metadata,
-    events: events.map(event => ({
+    events: events.map(({ event_meeting_url, ...event }) => ({
       ...event, logo_src: urls[event.event_logo_url], banner_src: urls[event.event_banner_url],
     })),
     pagination: {
